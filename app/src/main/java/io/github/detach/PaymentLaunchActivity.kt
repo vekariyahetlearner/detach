@@ -35,8 +35,8 @@ class PaymentLaunchActivity : Activity() {
 
     private fun begin(packageName: String) {
         if (isFinishing || isDestroyed || closeDuringFocus()) return
-        if (packageName in Settings(this).blockedPackages) {
-            showError("This app is in your blocked apps list. Remove it there before opening it.")
+        if (packageName in Settings(this).enforcedBlockedPackages) {
+            showError("This app is blocked in Detach.")
             return
         }
         if (Pause.isPending(this) && !Pause.isServiceEnabled(this)) {
@@ -68,8 +68,8 @@ class PaymentLaunchActivity : Activity() {
             showError("Protection resumed before the payment app could open. Try the shortcut again.")
             return
         }
-        if (packageName in Settings(this).blockedPackages) {
-            showError("This app is in your blocked apps list. Remove it there before opening it.")
+        if (packageName in Settings(this).enforcedBlockedPackages) {
+            showError("This app is blocked in Detach.")
             return
         }
         val launch = packageManager.getLaunchIntentForPackage(packageName)

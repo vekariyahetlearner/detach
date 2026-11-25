@@ -107,6 +107,48 @@ class PaymentAppPickerTest {
         assertEquals(setOf(packageName), Settings(context).blockedPackages)
     }
 
+    @Test fun `permanent blocks require typed confirmation and remain checked in both pickers`() {
+        val old = "example.already"
+        val added = "example.reader"
+        install(old, "Already")
+        install(added, "Reader")
+        val host = activity()
+        assertTrue(Settings(context).addPermanentBlocks(setOf(old)))
+        PaymentAppPicker.showPermanentBlocks(host) { packages ->
+            PermanentBlockConfirmation.create(host, listOf("Reader")) {
+                Settings(context).addPermanentBlocks(packages)
+            }.show()
+        }
+        val picker = loadedDialog("permanent-app") { dialog ->
+            dialog.window!!.decorView.findViewWithTag<ListView>("permanent-app-list").count == 2
+        }
+        val list = picker.window!!.decorView.findViewWithTag<ListView>("permanent-app-list")
+        assertTrue((row(list, 0) as Checkable).isChecked)
+        assertFalse(list.adapter.isEnabled(0))
+        assertFalse(picker.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled)
+        click(list, 1)
+        picker.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val confirmation = ShadowAlertDialog.getLatestAlertDialog()
+        val field = descendants(confirmation.window!!.decorView).filterIsInstance<EditText>().single()
+        val confirm = confirmation.getButton(AlertDialog.BUTTON_POSITIVE)
+        assertEquals(setOf(old), Settings(context).enforcedBlockedPackages)
+        field.setText("BLOC")
+        assertFalse(confirm.isEnabled)
+        field.setText("BLOCK")
+        assertTrue(confirm.isEnabled)
+        confirm.performClick()
+
+        PaymentAppPicker.showBlockedApps(host) {}
+        val ordinary = loadedDialog("payment-app")
+        val ordinaryList = ordinary.window!!.decorView.findViewWithTag<ListView>("payment-app-list")
+        assertTrue((row(ordinaryList, 1) as Checkable).isChecked)
+        assertFalse(ordinaryList.adapter.isEnabled(1))
+        ordinary.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        assertEquals(setOf(old, added), Settings(context).enforcedBlockedPackages)
+        assertTrue(Settings(context).blockedPackages.isEmpty())
+    }
+
     @Test fun `Focus offers launchable choices that can be saved and preserves separate apps with the same name`() {
         install("example.reader", "Reader")
         install("example.readerpro", "Reader")
@@ -397,15 +439,18 @@ class PaymentAppPickerTest {
         setTheme(R.style.Theme_Detach)
     }
 
-    private fun loadedDialog(tagPrefix: String = "payment-app"): AlertDialog {
+    private fun loadedDialog(
+        tagPrefix: String = "payment-app",
+        ready: (AlertDialog) -> Boolean = { it.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled },
+    ): AlertDialog {
         val dialog = ShadowAlertDialog.getLatestAlertDialog()
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (!dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled && System.nanoTime() < deadline) {
+        while (!ready(dialog) && System.nanoTime() < deadline) {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.yield()
         }
         val status = dialog.window!!.decorView.findViewWithTag<TextView>("$tagPrefix-status")
-        assertTrue("Picker did not finish loading: ${status.text}", dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled)
+        assertTrue("Picker did not finish loading: ${status.text}", ready(dialog))
         return dialog
     }
 

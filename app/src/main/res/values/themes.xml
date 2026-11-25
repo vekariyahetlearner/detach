@@ -91,6 +91,5 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowDisablePreview">true</item>
-        <!-- Status bar stays visible for notification indicators; navigation is hidden in code. -->
     </style>
 </resources>

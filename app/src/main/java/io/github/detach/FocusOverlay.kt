@@ -3,7 +3,12 @@ package io.github.detach
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.Region
+import android.graphics.RegionIterator
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -14,6 +19,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.WindowInsets
+import android.view.accessibility.AccessibilityWindowInfo
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -27,7 +34,7 @@ class FocusOverlay(private val service: AccessibilityService) {
     private val wm = service.getSystemService(WindowManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private data class Surface(
-        val root: View,
+        val root: FocusSurface,
         val clock: TextView,
         val remaining: TextView,
         val meter: ProgressBar,
@@ -36,6 +43,15 @@ class FocusOverlay(private val service: AccessibilityService) {
     )
     private var surface: Surface? = null
     private var attached = false
+    private val volumeTitleTemplate by lazy {
+        val system = "com.android.systemui"
+        val template = runCatching {
+            val resources = service.packageManager.getResourcesForApplication(system)
+            resources.getIdentifier("volume_dialog_title", "string", system)
+                .takeIf { it != 0 }?.let(resources::getString)
+        }.getOrNull()
+        template?.split(Regex("%(?:[0-9]+\\$)?s"), limit = 2).orEmpty()
+    }
     private val tick = object : Runnable {
         override fun run() {
             val left = FocusSession.remainingMs(service)
@@ -58,6 +74,7 @@ class FocusOverlay(private val service: AccessibilityService) {
         runCatching { wm.addView(current.root, layoutParams()) }.onSuccess {
             attached = true
             tick.run()
+            refreshVolumePanel()
         }
     }
 
@@ -65,11 +82,37 @@ class FocusOverlay(private val service: AccessibilityService) {
         main.removeCallbacks(tick)
         if (attached) surface?.let { runCatching { wm.removeViewImmediate(it.root) } }
         attached = false
+        surface?.root?.setVolumeRegion(null)
     }
 
     fun clear() {
         hide()
         surface = null
+    }
+
+    fun refreshVolumePanel() {
+        if (!attached || Build.VERSION.SDK_INT < 33) return
+        val display = wm.currentWindowMetrics.bounds
+        val region = service.windows.firstNotNullOfOrNull { window ->
+            if (window.type != AccessibilityWindowInfo.TYPE_SYSTEM || !isVolumeTitle(window.title?.toString()) ||
+                window.root?.packageName?.toString() !in Targets.SYSTEM_UI) return@firstNotNullOfOrNull null
+            Region().apply { window.getRegionInScreen(this) }.takeIf {
+                !it.isEmpty && it.bounds.width() <= display.width() / 2 && it.bounds.height() <= display.height()
+            }
+        }
+        surface?.root?.setVolumeRegion(region)
+    }
+
+    private fun isVolumeTitle(title: String?): Boolean {
+        if (title.isNullOrEmpty()) return false
+        if (title == "VolumeDialog" || title == "VolumeDialogImpl" || title == "Volume" ||
+            title.endsWith(" volume controls", ignoreCase = true)) return true
+        val parts = volumeTitleTemplate
+        return when (parts.size) {
+            1 -> title == parts[0]
+            2 -> title.startsWith(parts[0]) && title.endsWith(parts[1])
+            else -> false
+        }
     }
 
     private fun buildSurface(configuration: Configuration): Surface {
@@ -146,24 +189,88 @@ class FocusOverlay(private val service: AccessibilityService) {
         } else ScrollView(service).apply {
             addView(content)
         }
-        root.setBackgroundColor(ui.bg)
-        return Surface(root, clockView, remainingView, meter, duration, Configuration(configuration))
+        val frame = FocusSurface(service).apply {
+            setBackgroundColor(ui.bg)
+            addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        return Surface(frame, clockView, remainingView, meter, duration, Configuration(configuration))
     }
 
     private fun layoutParams() = WindowManager.LayoutParams(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.OPAQUE).apply {
+            PixelFormat.TRANSLUCENT).apply {
             width = ViewGroup.LayoutParams.MATCH_PARENT
             height = ViewGroup.LayoutParams.MATCH_PARENT
             gravity = Gravity.TOP or Gravity.START
             title = "Focus lock"
             if (Build.VERSION.SDK_INT >= 30) {
-                // Accessibility overlays are above the shade. Leave exactly Android's system
-                // bar insets available and let the service hide this window when the shade opens.
-                fitInsetsTypes = WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars()
+                val metrics = wm.currentWindowMetrics
+                val insets = metrics.windowInsets
+                val top = insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top
+                val nav = insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars())
+                val gestureBottom = insets.getInsetsIgnoringVisibility(WindowInsets.Type.mandatorySystemGestures()).bottom
+                // Some launchers provide the taskbar below the accessibility layer. Reserve its
+                // inset explicitly as well, since the window manager may only fit the top inset.
+                val bottom = if (nav.bottom == 0 && nav.left == 0 && nav.right == 0) {
+                    maxOf(gestureBottom, Ui(service).dp(24))
+                } else nav.bottom
+                height = (metrics.bounds.height() - top - bottom).coerceAtLeast(1)
+                fitInsetsTypes = WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout()
                 setFitInsetsIgnoringVisibility(true)
             }
         }
+
+    /** Let Android draw and handle touch inside its volume panel's reported touch region. */
+    private class FocusSurface(service: AccessibilityService) : FrameLayout(service) {
+        private var screenRegion: Region? = null
+        private var cutout: Path? = null
+
+        fun setVolumeRegion(region: Region?) {
+            if (screenRegion == region) return
+            screenRegion = region
+            updateCutout()
+        }
+
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            super.onLayout(changed, left, top, right, bottom)
+            if (changed) updateCutout()
+        }
+
+        private fun updateCutout() {
+            if (Build.VERSION.SDK_INT < 33) return
+            val location = IntArray(2)
+            getLocationOnScreen(location)
+            val local = screenRegion?.let(::Region)?.apply {
+                translate(-location[0], -location[1])
+                op(0, 0, width, height, Region.Op.INTERSECT)
+            }?.takeUnless(Region::isEmpty)
+            cutout = local?.let {
+                val path = Path()
+                val iterator = RegionIterator(it)
+                val bounds = Rect()
+                while (iterator.next(bounds)) {
+                    path.addRect(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat(), Path.Direction.CW)
+                }
+                path
+            }
+            rootSurfaceControl?.setTouchableRegion(local?.let {
+                Region(0, 0, width, height).apply { op(it, Region.Op.DIFFERENCE) }
+            })
+            invalidate()
+        }
+
+        override fun draw(canvas: Canvas) {
+            val hole = cutout
+            if (hole == null) {
+                super.draw(canvas)
+                return
+            }
+            val save = canvas.save()
+            canvas.clipOutPath(hole)
+            super.draw(canvas)
+            canvas.restoreToCount(save)
+        }
+    }
 
     private fun tile(app: PaymentAppPicker.App, ui: Ui) = LinearLayout(service).apply {
         orientation = LinearLayout.VERTICAL

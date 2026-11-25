@@ -1,6 +1,7 @@
 package io.github.detach
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -121,7 +122,7 @@ class DetachService : AccessibilityService() {
         }
         settings = Settings(this)
         val startupPackage = foreground()
-        if (!FocusSession.active(this) && startupPackage !in settings.blockedPackages &&
+        if (!FocusSession.active(this) && startupPackage !in settings.enforcedBlockedPackages &&
             Pause.shouldAutoPausePayment(this, startupPackage) && Pause.begin(this, startupPackage)) {
             stopProtection()
             disableSelf()
@@ -224,26 +225,39 @@ class DetachService : AccessibilityService() {
 
     private fun updateEventFilter() {
         serviceInfo?.let { info ->
+            val focus = FocusSession.active(this)
             // Focus is an allowlist: it must see every foreground package in order to send an
             // indirect launch (notification, deep link, Recents, launcher) back to Focus.
-            info.packageNames = if (FocusSession.active(this)) null
-                else (settings.eventPackages() + settings.blockedPackages).toTypedArray()
+            info.packageNames = if (focus) null
+                else (settings.eventPackages() + settings.enforcedBlockedPackages).toTypedArray()
+            val windowFlag = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            val windowEvent = AccessibilityEvent.TYPE_WINDOWS_CHANGED
+            if (focus && Build.VERSION.SDK_INT >= 33) {
+                info.flags = info.flags or windowFlag
+                info.eventTypes = info.eventTypes or windowEvent
+            } else {
+                info.flags = info.flags and windowFlag.inv()
+                info.eventTypes = info.eventTypes and windowEvent.inv()
+            }
             info.notificationTimeout = 16
             serviceInfo = info
         }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        val pkg = event.packageName?.toString() ?: return
         if (pausing || !::worker.isInitialized) return
         if (FocusSession.active(this)) {
             // A keyboard or a background app can emit a window event. The active window
             // determines what to cover. The watchdog catches transitions Android doesn't report.
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) syncFocusHome()
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED && ::focusHome.isInitialized) {
+                focusHome.refreshVolumePanel()
+            }
             return
         }
+        val pkg = event.packageName?.toString() ?: return
         val activePackage = foreground()
-        if (activePackage in settings.blockedPackages || coverOn && coverPackage in settings.blockedPackages) {
+        if (activePackage in settings.enforcedBlockedPackages || coverOn && coverPackage in settings.enforcedBlockedPackages) {
             val changed = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || activePackage != coverPackage
             requestEval(immediate = changed, gap = 120)
             return
@@ -359,7 +373,7 @@ class DetachService : AccessibilityService() {
         val root = rootInActiveWindow
         // Only the package name is looked at here; anything that isn't Instagram/YouTube is ignored.
         val pkg = root?.packageName?.toString()
-        if (pkg != null && pkg in settings.blockedPackages) {
+        if (pkg != null && pkg in settings.enforcedBlockedPackages) {
             hideGuard()
             coverState.clear()
             pending = null
@@ -459,7 +473,7 @@ class DetachService : AccessibilityService() {
     }
 
     private fun execute(a: Action, snap: Snap, now: Long) {
-        if (pausing || snap.pkg in settings.blockedPackages || foreground() != snap.pkg) return
+        if (pausing || snap.pkg in settings.enforcedBlockedPackages || foreground() != snap.pkg) return
         while (recentActions.isNotEmpty() && now - recentActions.first() > 6000) recentActions.removeFirst()
         recentActions.addLast(now)
         if (recentActions.size > 8) {
@@ -504,7 +518,7 @@ class DetachService : AccessibilityService() {
     /** "Back to stories" on the cover: re-tapping Home makes Instagram scroll to the top. */
     private fun backToStories() {
         worker.post {
-            if (pausing || Targets.INSTAGRAM in settings.blockedPackages || foreground() != Targets.INSTAGRAM) return@post
+            if (pausing || Targets.INSTAGRAM in settings.enforcedBlockedPackages || foreground() != Targets.INSTAGRAM) return@post
             val root = rootInActiveWindow ?: return@post
             if (root.packageName?.toString() != Targets.INSTAGRAM) return@post
             val (w, h) = screenSize()
@@ -517,7 +531,7 @@ class DetachService : AccessibilityService() {
 
     private fun backToSearch() {
         worker.post {
-            if (pausing || Targets.INSTAGRAM in settings.blockedPackages || foreground() != Targets.INSTAGRAM) return@post
+            if (pausing || Targets.INSTAGRAM in settings.enforcedBlockedPackages || foreground() != Targets.INSTAGRAM) return@post
             val root = rootInActiveWindow ?: return@post
             if (root.packageName?.toString() != Targets.INSTAGRAM) return@post
             val (w, h) = screenSize()
@@ -621,7 +635,7 @@ class DetachService : AccessibilityService() {
                 coverOn = false
                 return@post
             }
-            val blocked = frame.pkg in settings.blockedPackages
+            val blocked = frame.pkg in settings.enforcedBlockedPackages
             if (blocked != (frame.label == WHOLE_APP_LABEL)) {
                 requestEval(immediate = true)
                 return@post
@@ -629,7 +643,7 @@ class DetachService : AccessibilityService() {
             val window = Rect().also { root.getBoundsInScreen(it) }
             val (width, height) = screenSize()
             val bounds = Rect(frame.bounds)
-            val screen = if (frame.pkg in settings.blockedPackages) wholeAppScreenBounds(width, height)
+            val screen = if (frame.pkg in settings.enforcedBlockedPackages) wholeAppScreenBounds(width, height)
                 else safeScreenBounds(width, height)
             if (!window.intersect(screen) || !bounds.intersect(window)) {
                 cover.hide()

@@ -3,13 +3,11 @@ package io.github.detach
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowInsets
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -44,21 +42,10 @@ class FocusActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (DetachService.isRunning || !::remaining.isInitialized) { finish(); return }
-        active = true; immersive(); handler.removeCallbacks(tick); tick.run()
+        active = true; Ui(this).systemBars(window); handler.removeCallbacks(tick); tick.run()
     }
     override fun onPause() { active = false; handler.removeCallbacks(tick); super.onPause() }
-    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) immersive() }
     @Deprecated("Deprecated in Java") override fun onBackPressed() { /* Focus home intentionally has no back route. */ }
-
-    private fun immersive() {
-        // Keep the status bar visible so the notifications gesture remains available.
-        if (Build.VERSION.SDK_INT >= 30) {
-            window.decorView.windowInsetsController?.hide(WindowInsets.Type.navigationBars())
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE
-        }
-    }
 
     private fun renderFocus() {
         val ui = Ui(this)

@@ -204,7 +204,7 @@ object Pause {
         if (token != automaticToken(context) || paymentForeground ||
             !Settings(context).resumeOnSocialForeground || !PauseForegroundMonitor.hasUsageAccess(context)) return
         val settings = Settings(context)
-        val protected = packageName != null && (packageName in Targets.PACKAGES || packageName in settings.blockedPackages)
+        val protected = packageName != null && (packageName in Targets.PACKAGES || packageName in settings.enforcedBlockedPackages)
         val activePayment = packageName != null && packageName in settings.paymentPackages
         if (protected && !activePayment) resumeAutomatically(context, token, true)
         else if (!paymentForeground && timerDue(context)) resumeAutomatically(context, token, false)

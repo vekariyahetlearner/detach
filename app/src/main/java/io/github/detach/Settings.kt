@@ -47,6 +47,21 @@ class Settings(context: Context) {
             .orEmpty().filterTo(mutableSetOf()) { validBlockedPackage(it) }
         set(value) { p.edit().putStringSet("blocked_packages", value.filterTo(mutableSetOf()) { validBlockedPackage(it) }).apply() }
 
+    val permanentlyBlockedPackages: Set<String>
+        get() = runCatching { p.getStringSet("permanently_blocked_packages", emptySet()) }
+            .getOrDefault(emptySet()).orEmpty().filterTo(mutableSetOf(), ::canPermanentlyBlock)
+
+    val enforcedBlockedPackages: Set<String>
+        get() = blockedPackages + permanentlyBlockedPackages
+
+    internal fun canPermanentlyBlock(packageName: String) =
+        validBlockedPackage(packageName) && packageName !in Targets.GUARDED
+
+    internal fun addPermanentBlocks(packages: Set<String>): Boolean = synchronized(permanentBlockLock) {
+        if (packages.isEmpty() || !packages.all(::canPermanentlyBlock)) return@synchronized false
+        p.edit().putStringSet("permanently_blocked_packages", permanentlyBlockedPackages + packages).commit()
+    }
+
     /** Apps that remain reachable from the Focus home. These are deliberately useful defaults. */
     var focusAllowedPackages: Set<String>
         get() = runCatching { p.getStringSet("focus_allowed_packages", FOCUS_DEFAULTS) }
@@ -88,6 +103,7 @@ class Settings(context: Context) {
     }
 
     private companion object {
+        val permanentBlockLock = Any()
         /** Common Android variants of the required apps; unavailable entries aren't shown. */
         val FOCUS_ESSENTIALS = mapOf(
             "com.google.android.dialer" to FocusEssential.PHONE,

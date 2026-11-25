@@ -16,6 +16,8 @@ Detach uses Android's **Accessibility** API, the same one screen readers use. An
 ### Why the Settings app?
 Only to show the **"Detach is protected"** panel when one of *Detach's own* pages opens there (its Accessibility page, App info, uninstall prompt). On every other Settings page Detach does nothing.
 
+During Focus on Android 13 or newer, Detach checks the system volume window’s title, package and touch bounds so the controls stay visible. These window details are used in memory only.
+
 ## What Detach does with what it sees
 
 On Instagram/YouTube/Settings screens it looks at element IDs, labels and positions to decide one of these:
@@ -32,7 +34,7 @@ All of this is in the app's private storage on the phone (`/data/data/io.github.
 
 | File | Contents |
 |---|---|
-| `settings.xml` | On/off switches, pause duration, default-off monitor preference and selected payment packages. The chooser loads app labels/icons locally and shows no package IDs; it does not upload an installed-app list. |
+| `settings.xml` | On/off switches, pause duration, monitor preferences and selected app packages. The permanent block picker shows package names so you can confirm the exact app. |
 | `lock.xml` | A random salt and a **PBKDF2-HMAC-SHA256** hash of your password (120,000 iterations). Never the password itself. |
 | `pause.xml` | Pause timestamps, a same-boot clock-bounded automatic capability, one-use reconnect authorization and brief original-bank suppression metadata. These are lifecycle metadata, not usage history or screen content. |
 | `breather.xml` | Temporarily allowed feature names, duration and process/boot/wall/elapsed identity. Invalid state, expiry, early end or process restart restores the usual restrictions. |

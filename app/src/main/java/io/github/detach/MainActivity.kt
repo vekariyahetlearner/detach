@@ -23,9 +23,9 @@ import android.provider.Settings as SysSettings
 @Suppress("DEPRECATION")
 class MainActivity : Activity() {
     private enum class Page(val label: String, val description: String, val icon: Int) {
-        SESSIONS("Sessions", "Start Focus or take a breather.", R.drawable.ic_sessions),
-        LIMITS("Limits", "Keep the parts of your apps you came for.", R.drawable.ic_limits),
-        SCREEN_TIME("Screen time", "Where your attention goes.", R.drawable.ic_screen_time),
+        SESSIONS("Sessions", "Set a focus timer or take a breather.", R.drawable.ic_sessions),
+        LIMITS("Limits", "Filter feeds and block entire apps.", R.drawable.ic_limits),
+        SCREEN_TIME("Screen time", "Track time in the apps you choose.", R.drawable.ic_screen_time),
         PAYMENTS("Payments", "Pause protection when you need to pay.", R.drawable.ic_payments),
         SETTINGS("Settings", "Permissions, protection, and backups.", R.drawable.ic_settings),
     }
@@ -78,7 +78,7 @@ class MainActivity : Activity() {
         }
         navigation = LinearLayout(this).apply {
             setPadding(ui.dp(5), ui.dp(5), ui.dp(5), ui.dp(5))
-            background = ui.shape(ui.surface, ui.line, 22)
+            background = ui.shape(ui.surface, ui.line, 24)
         }
         val shell = column().apply {
             setBackgroundColor(ui.bg)
@@ -158,8 +158,8 @@ class MainActivity : Activity() {
                     }
                 }
                 addView(android.widget.FrameLayout(this@MainActivity).apply {
-                    addView(ui.icon(destination.icon, 21), android.widget.FrameLayout.LayoutParams(ui.dp(21), ui.dp(21), Gravity.CENTER))
-                }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(26)))
+                    addView(ui.icon(destination.icon, 19), android.widget.FrameLayout.LayoutParams(ui.dp(19), ui.dp(19), Gravity.CENTER))
+                }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(27)))
                 addView(ui.text(destination.label, 11f, strong = true).apply {
                     gravity = Gravity.CENTER
                     setLineSpacing(0f, 1f)
@@ -187,8 +187,9 @@ class MainActivity : Activity() {
             val item = navigation.getChildAt(index) as LinearLayout
             val selected = destination == page
             item.isSelected = selected
-            item.background = ui.ripple(if (selected) ui.accentSurface else android.graphics.Color.TRANSPARENT, radius = 17)
+            item.background = ui.ripple(radius = 17)
             val indicator = item.getChildAt(0) as ViewGroup
+            indicator.background = if (selected) ui.shape(ui.accentSurface, radius = 16) else null
             (indicator.getChildAt(0) as android.widget.ImageView).imageTintList =
                 ui.colors(if (selected) ui.accent else ui.sub)
             (item.getChildAt(1) as TextView).setTextColor(if (selected) ui.accent else ui.sub)
@@ -221,6 +222,11 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !FocusSession.active(this)) ui.systemBars(window)
+    }
+
     override fun onStop() {
         visitActive = false
         authorizationVisit++
@@ -245,16 +251,8 @@ class MainActivity : Activity() {
         root.removeCallbacks(breatherTick)
         root.removeCallbacks(focusExpiry)
         root.removeAllViews()
-        root.addView(LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(ui.badge(R.drawable.ic_mark, 32, ui.onAccent, ui.accent))
-            addView(ui.text("Detach", 16f, ui.fg, strong = true).apply { setPaddingRelative(ui.dp(9), 0, 0, 0) })
-        })
-        root.addView(ui.display(page.label, 38f).apply {
-            isAccessibilityHeading = true
-            setPadding(0, ui.dp(18), 0, 0)
-        })
-        root.addView(ui.note(page.description).apply { setPadding(0, ui.dp(4), 0, ui.dp(16)) })
+        root.addView(pageHeading().apply { tag = "page-heading" })
+        root.addView(ui.space(14))
 
         val paused = Pause.isPending(this)
         val currentStatus = when {
@@ -298,6 +296,8 @@ class MainActivity : Activity() {
                 root.addView(youtube().apply { tag = "youtube" })
                 root.addView(ui.space(10))
                 root.addView(blockedApps().apply { tag = "blocked-apps" })
+                root.addView(ui.space(10))
+                root.addView(blockedApps(permanent = true).apply { tag = "permanent-blocks" })
             }
             Page.SCREEN_TIME -> root.addView(ScreenTimePage.build(this, ::render) {
                 open(PauseForegroundMonitor.usageAccessIntent(this))
@@ -595,18 +595,57 @@ class MainActivity : Activity() {
         })
     }
 
-    private fun blockedApps() = ui.card().apply {
-        addView(cardHeading(R.drawable.ic_lock, "Blocked apps", "Whole-app blocks apply while protection is on."))
-        val names = settings.blockedPackages.mapNotNull { packageName ->
-            runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString() }
-                .getOrNull()
-        }.sortedBy { it.lowercase() }
-        addView(ui.note(if (names.isEmpty()) "No apps selected" else names.joinToString(", ")).apply {
-            setPadding(0, ui.dp(8), 0, ui.dp(8))
+    private fun blockedApps(permanent: Boolean = false) = ui.card().apply {
+        val saved = settings.permanentlyBlockedPackages
+        val packages = if (permanent) saved else settings.blockedPackages - saved
+        val names = packages.map(::applicationLabel).sortedWith(String.CASE_INSENSITIVE_ORDER)
+        val title = if (permanent) "Permanent Block" else "Blocked apps"
+        val description = if (permanent) "Once confirmed, apps can’t be unselected in Detach."
+            else "Whole-app blocks apply while protection is on."
+        addView(cardHeading(R.drawable.ic_lock, title, description))
+        addView(ui.space(12))
+        if (names.isNotEmpty()) {
+            addView(ui.note(names.joinToString(", ")).apply {
+                setPaddingRelative(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8))
+                background = ui.shape(ui.fieldSurface, radius = 12)
+            })
+            addView(ui.space(10))
+        }
+        addView(ui.secondary(if (permanent) "Add permanent blocks" else "Choose apps to block") {
+            requirePassword {
+                if (permanent) PaymentAppPicker.showPermanentBlocks(this@MainActivity, ::reviewPermanentBlocks)
+                else PaymentAppPicker.showBlockedApps(this@MainActivity, ::refreshBlocks)
+            }
         })
-        addView(ui.secondary("Choose apps to block") {
-            requirePassword { PaymentAppPicker.showBlockedApps(this@MainActivity) { DetachService.refreshSettings(); render() } }
-        })
+    }
+
+    private fun applicationLabel(packageName: String): String = runCatching {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
+    }.getOrDefault(packageName)
+
+    private fun refreshBlocks() {
+        DetachService.refreshSettings()
+        render()
+    }
+
+    private fun reviewPermanentBlocks(packages: Set<String>) {
+        val visit = authorizationVisit
+        if (!visitActive || packages.isEmpty()) return
+        val dialog = PermanentBlockConfirmation.create(this, packages.sorted().map { pkg ->
+            val name = applicationLabel(pkg)
+            if (name == pkg) pkg else "$name · $pkg"
+        }) confirm@{
+            if (!visitActive || visit != authorizationVisit) return@confirm false
+            if (settings.addPermanentBlocks(packages)) {
+                refreshBlocks()
+                true
+            } else {
+                toast("Couldn’t save the blocks. Try again.")
+                false
+            }
+        }
+        protectDialog(dialog)
+        dialog.show()
     }
 
     private fun payments(paused: Boolean) = column().apply {
@@ -778,6 +817,20 @@ class MainActivity : Activity() {
     }
 
     private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+    private fun pageHeading() = ui.card(fill = ui.accentSurface).apply {
+        setPaddingRelative(ui.dp(17), ui.dp(15), ui.dp(17), ui.dp(16))
+        addView(LinearLayout(this@MainActivity).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(ui.badge(R.drawable.ic_mark, 28, ui.onAccent, ui.accent))
+            addView(ui.text("Detach", 14f, ui.accent, strong = true).apply {
+                setPaddingRelative(ui.dp(8), 0, 0, 0)
+            })
+        })
+        addView(ui.space(12))
+        addView(ui.display(page.label, 36f).apply { isAccessibilityHeading = true })
+        addView(ui.note(page.description).apply { setPadding(0, ui.dp(5), 0, 0) })
+    }
 
     private fun cardHeading(icon: Int, title: String, detail: String? = null) = LinearLayout(this).apply {
         gravity = if (detail == null) Gravity.CENTER_VERTICAL else Gravity.TOP

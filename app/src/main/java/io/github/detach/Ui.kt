@@ -25,6 +25,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
@@ -366,11 +367,16 @@ class Ui(private val context: Context) {
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = true
         if (Build.VERSION.SDK_INT >= 30) {
             val appearance = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            window.insetsController?.setSystemBarsAppearance(if (light) appearance else 0, appearance)
+            window.insetsController?.apply {
+                show(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                setSystemBarsAppearance(if (light) appearance else 0, appearance)
+            }
         } else {
             val appearance = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-            decor.systemUiVisibility = if (light) decor.systemUiVisibility or appearance
-            else decor.systemUiVisibility and appearance.inv()
+            val hidden = View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_IMMERSIVE or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            decor.systemUiVisibility = decor.systemUiVisibility and (hidden or appearance).inv() or
+                (if (light) appearance else 0)
         }
     }
 

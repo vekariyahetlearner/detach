@@ -50,6 +50,12 @@ object PaymentAppPicker {
         show(activity, Mode.BLOCKED, onSaved)
     }
 
+    internal fun showPermanentBlocks(activity: Activity, onReview: (Set<String>) -> Unit) {
+        if (!activity.isFinishing && !activity.isDestroyed) {
+            Session(activity, Mode.PERMANENT, null, onReview).show()
+        }
+    }
+
     internal fun showFocusApps(activity: Activity, onSaved: () -> Unit) {
         show(activity, Mode.FOCUS, onSaved)
     }
@@ -65,6 +71,7 @@ object PaymentAppPicker {
     private enum class Mode(val title: String) {
         PAYMENT("Auto-pause apps"),
         BLOCKED("Select apps to block"),
+        PERMANENT("Add permanent blocks"),
         FOCUS("Allowed during Focus"),
         DISTRACTION("Choose distracting apps"),
     }
@@ -122,13 +129,21 @@ object PaymentAppPicker {
 
     private val PACKAGE_LABEL = Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+")
 
-    private class Session(private val activity: Activity, private val mode: Mode, private var onSaved: (() -> Unit)?) :
+    private class Session(
+        private val activity: Activity,
+        private val mode: Mode,
+        private var onSaved: (() -> Unit)?,
+        private var onReview: ((Set<String>) -> Unit)? = null,
+    ) :
         Application.ActivityLifecycleCallbacks {
         private val ui = Ui(activity)
         private val settings = Settings(activity)
+        private val permanent = mode == Mode.PERMANENT
+        private val lockedBlocks = if (permanent || mode == Mode.BLOCKED) settings.permanentlyBlockedPackages else emptySet()
         private val selected = when (mode) {
             Mode.PAYMENT -> settings.paymentPackages
-            Mode.BLOCKED -> settings.blockedPackages
+            Mode.BLOCKED -> settings.blockedPackages - lockedBlocks
+            Mode.PERMANENT -> emptySet()
             Mode.FOCUS -> settings.focusAllowedPackages
             Mode.DISTRACTION -> ScreenTimePreferences(activity).distractingApps
         }.toMutableSet()
@@ -137,6 +152,7 @@ object PaymentAppPicker {
         private val tagPrefix = when {
             focus -> "focus-app"
             distraction -> "distraction-app"
+            permanent -> "permanent-app"
             else -> "payment-app"
         }
         private val handler = Handler(Looper.getMainLooper())
@@ -186,7 +202,7 @@ object PaymentAppPicker {
             override fun getCount() = visibleApps.size
             override fun getItem(position: Int) = visibleApps[position]
             override fun getItemId(position: Int) = position.toLong()
-            override fun areAllItemsEnabled() = !focus
+            override fun areAllItemsEnabled() = !focus && lockedBlocks.isEmpty()
             override fun isEnabled(position: Int) = !isRequired(getItem(position).info.packageName)
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val app = getItem(position)
@@ -194,10 +210,11 @@ object PaymentAppPicker {
                 val packageName = app.info.packageName
                 val required = isRequired(packageName)
                 val detail = listOfNotNull(
-                    "Always allowed".takeIf { required },
-                    packageName.takeIf { app.searchName in duplicateNames },
+                    "Permanently blocked".takeIf { packageName in lockedBlocks }
+                        ?: "Always allowed".takeIf { required },
+                    packageName.takeIf { permanent || app.searchName in duplicateNames },
                 ).joinToString(" · ")
-                row.bind(app.name, detail, packageName in selected, required, icons.get(packageName))
+                row.bind(app.name, detail, packageName in selected || packageName in lockedBlocks, required, icons.get(packageName))
                 requestIcon(app)
                 return row
             }
@@ -280,7 +297,7 @@ object PaymentAppPicker {
                 }
                 addView(listPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listHeight))
             })
-            .setPositiveButton("Save", null)
+            .setPositiveButton(if (permanent) "Review" else "Save", null)
             .setNegativeButton("Cancel", null)
             .create()
 
@@ -319,6 +336,14 @@ object PaymentAppPicker {
                             settings.focusAllowedPackages = selected
                         }
                         Mode.DISTRACTION -> ScreenTimePreferences(activity).distractingApps = selected
+                        Mode.PERMANENT -> {
+                            if (selected.isEmpty()) return@setOnClickListener
+                            val review = onReview
+                            val packages = selected.toSet()
+                            dialog.dismiss()
+                            review?.invoke(packages)
+                            return@setOnClickListener
+                        }
                     }
                     val callback = onSaved
                     dialog.dismiss()
@@ -330,11 +355,23 @@ object PaymentAppPicker {
             val owner = WeakReference(this)
             val main = handler
             val context = activity.applicationContext
-            val saved = selected.toSet()
+            val saved = selected.toSet() + lockedBlocks
             executor.execute {
                 val result = runCatching {
                     if (focus) FocusAppPicker.pickableApps(context, saved)
-                    else loadApps(context.packageManager, context.packageName, saved, mode != Mode.PAYMENT)
+                    else {
+                        val available = loadApps(context.packageManager, context.packageName, saved, mode != Mode.PAYMENT)
+                        if (permanent) {
+                            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                            val launchers = context.packageManager.queryIntentActivities(home, 0)
+                                .mapNotNull { it.activityInfo?.packageName }.toSet()
+                            val dialer = context.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage
+                            available.filter {
+                                val pkg = it.info.packageName
+                                pkg in lockedBlocks || settings.canPermanentlyBlock(pkg) && pkg !in launchers && pkg != dialer
+                            }
+                        } else available
+                    }
                 }
                 main.post { owner.get()?.receiveApps(result) }
             }
@@ -348,20 +385,23 @@ object PaymentAppPicker {
             filter()
             updateSummary()
             if (!loaded) status.text = "Couldn’t load installed apps. Please try again."
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = loaded
+            if (!permanent) dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = loaded
         }
 
         private fun filter() {
             val query = search.text.toString().trim().lowercase(Locale.ROOT)
             visibleApps = if (query.isEmpty()) apps else apps.filter {
-                query in it.searchName || (focus || distraction) && query in it.info.packageName.lowercase(Locale.ROOT)
+                query in it.searchName || (focus || distraction || permanent) && query in it.info.packageName.lowercase(Locale.ROOT)
             }
             if (loaded) status.text = if (query.isEmpty()) "No installed apps available" else "No matching apps"
             adapter.notifyDataSetChanged()
         }
 
         private fun updateSummary() {
-            if (focus) {
+            if (permanent) {
+                summary.text = if (loaded) "${selected.size} new · ${lockedBlocks.size} already blocked" else ""
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = loaded && selected.isNotEmpty()
+            } else if (focus) {
                 val count = apps.count { it.info.packageName in selected }
                 summary.text = when {
                     !loaded -> ""
@@ -379,7 +419,7 @@ object PaymentAppPicker {
             }
         }
 
-        private fun isRequired(packageName: String) = focus && settings.focusRequired(packageName)
+        private fun isRequired(packageName: String) = packageName in lockedBlocks || focus && settings.focusRequired(packageName)
 
         private fun requestIcon(app: App) {
             val packageName = app.info.packageName
@@ -430,6 +470,7 @@ object PaymentAppPicker {
             pendingIcons.clear()
             icons.evictAll()
             onSaved = null
+            onReview = null
         }
 
         override fun onActivityDestroyed(host: Activity) {

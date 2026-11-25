@@ -30,7 +30,13 @@ Tap **Add Focus widget** in Sessions, or find **Detach → Focus timer** in your
 
 The Focus screen shows the current time, time remaining and your allowed apps. Opening another allowed app from a link or notification is supported. Leaving an allowed app for a launcher or an unselected app returns you to the Focus screen. The notification shade remains accessible and the overlay disappears when the timer ends. Emergency calling remains owned by Android.
 
+On Android 13 and newer, the Focus screen can make room for the system volume panel when you press a volume key. The rest of the Focus screen stays in place.
+
 This is Accessibility-based enforcement, not Device Owner kiosk mode. Android can still be escaped by force-stopping/uninstalling Detach or safe mode; managed-device Lock Task is required for hardware-level lockdown.
+
+## Permanent Block
+
+Go to **Limits → Permanent Block**, select apps, and review the package names before typing **BLOCK**. These apps use the same whole-app block as **Blocked apps** and stay selected in Detach. The list is stored with Detach’s local settings. Clearing Detach’s data or uninstalling Detach removes the list.
 
 ## Instagram controls
 
