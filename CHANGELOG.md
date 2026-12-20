@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2
+
+- Replace the launcher, in-app, widget fallback and notification marks with a minimal open-door symbol.
+
+
 ## 0.6.1
 
 - Keep Detach available during Focus and let users add blocked apps without removing selected ones.
