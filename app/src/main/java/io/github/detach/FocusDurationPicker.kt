@@ -4,7 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Build
-import android.provider.Settings
+import android.provider.Settings as SystemSettings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -65,6 +65,7 @@ internal class FocusDurationPicker(activity: Activity, initialSeconds: Long) {
             val picker = FocusDurationPicker(activity, FocusSession.lastDurationSeconds(activity))
             picker.view.setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(8))
             val dialog = AlertDialog.Builder(activity).setTitle("Focus duration")
+                .setMessage("Selected apps, Detach and its Accessibility switch will be locked until the timer ends.")
                 .setView(picker.view).setNegativeButton("Cancel", null).setPositiveButton("Start Focus", null).create()
             dialog.setOnShowListener {
                 ui.style(dialog)
@@ -83,25 +84,38 @@ internal class FocusDurationPicker(activity: Activity, initialSeconds: Long) {
     }
 }
 
-/** Widget and app entry points have the same checks. Opening Focus never restarts an active timer. */
+/** Both widget and app entry points use the same saved blocklist and timer. */
 internal object FocusEntry {
-    fun startOrReturn(activity: Activity, seconds: Long) {
+    fun closeIfActive(activity: Activity): Boolean {
+        val left = FocusSession.remainingMs(activity)
+        if (left <= 0) return false
+        Toast.makeText(activity, "Focus · ${FocusSession.remainingLabel(left)}", Toast.LENGTH_SHORT).show()
+        activity.finish()
+        return true
+    }
+
+    fun start(activity: Activity, seconds: Long) {
+        if (closeIfActive(activity) || seconds !in 1..FocusSession.MAX_PICKER_SECONDS) return
+        if (Settings(activity).focusBlockedPackages.isEmpty()) {
+            Toast.makeText(activity, "Choose apps to block in Detach → Sessions first.", Toast.LENGTH_LONG).show()
+            if (activity !is MainActivity) activity.startActivity(Intent(activity, MainActivity::class.java))
+            return
+        }
         if (!DetachService.isRunning || !Pause.isServiceEnabled(activity) || Pause.isPending(activity)) {
             if (Pause.isPending(activity)) {
                 Toast.makeText(activity, "Resume protection before starting Focus.", Toast.LENGTH_LONG).show()
                 activity.startActivity(Intent(activity, MainActivity::class.java))
             } else {
                 Toast.makeText(activity, "Turn on Accessibility protection before starting Focus.", Toast.LENGTH_LONG).show()
-                runCatching { activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                runCatching { activity.startActivity(Intent(SystemSettings.ACTION_ACCESSIBILITY_SETTINGS)) }
             }
             return
         }
-        if (!FocusSession.active(activity)) {
-            if (seconds !in 1..FocusSession.MAX_PICKER_SECONDS) return
-            FocusSession.startSeconds(activity, seconds)
-            DetachService.refreshSettings()
-            FocusWidgetProvider.updateAll(activity)
-        }
-        DetachService.openFocusHome()
+        FocusSession.startSeconds(activity, seconds)
+        Pause.refreshNotification(activity)
+        DetachService.refreshSettings()
+        FocusWidgetProvider.updateAll(activity)
+        Toast.makeText(activity, "Focus started · ${FocusSession.remainingLabel(seconds * 1000)}", Toast.LENGTH_SHORT).show()
+        activity.finish()
     }
 }

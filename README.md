@@ -60,6 +60,8 @@ The configured 1–60 minutes (default 5) sets an **automatic resume timer** whe
 
 **→ Step-by-step guide: [docs/INSTALL.md](docs/INSTALL.md)**
 
+**Download:** [Detach 0.6.0 APK](https://github.com/vekariyahetlearner/detach/releases/download/v0.6.0/Detach-0.6.0.apk) · [SHA-256 checksum](https://github.com/vekariyahetlearner/detach/releases/download/v0.6.0/Detach-0.6.0.apk.sha256)
+
 Short version:
 1. Get `Detach-<version>.apk` and install it.
    - In India and a few other countries, Google Play Protect blocks installing apps that use Accessibility when they come from WhatsApp, a browser or a file manager. If that happens, use the [USB install](docs/INSTALL.md#option-b-install-from-a-computer-over-usb) instead.
@@ -100,7 +102,7 @@ An independent review checked battery use, hijacking and data leaks, and remote 
 ## Build from source
 
 ```sh
-git clone <this repo> && cd detach
+git clone https://github.com/vekariyahetlearner/detach.git && cd detach
 echo "sdk.dir=$HOME/Android/Sdk" > local.properties   # path to your Android SDK
 ./gradlew assembleDebug                                 # → app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest                             # the test suite; no phone needed

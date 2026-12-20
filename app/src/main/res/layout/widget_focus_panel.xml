@@ -71,5 +71,5 @@
         android:includeFontPadding="false"
         android:maxLines="1"
         android:text="@string/focus_widget_start"
-        android:textColor="@color/on_accent" />
+        android:textColor="@color/ink" />
 </LinearLayout>

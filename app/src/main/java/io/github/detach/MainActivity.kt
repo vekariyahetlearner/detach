@@ -1,6 +1,5 @@
 package io.github.detach
 
-import android.app.Activity
 import android.app.AlertDialog
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -21,13 +20,12 @@ import android.widget.Toast
 import android.provider.Settings as SysSettings
 
 @Suppress("DEPRECATION")
-class MainActivity : Activity() {
+class MainActivity : ThemedActivity() {
     private enum class Page(val label: String, val description: String, val icon: Int) {
         SESSIONS("Sessions", "Set a focus timer or take a breather.", R.drawable.ic_sessions),
         LIMITS("Limits", "Filter feeds and block entire apps.", R.drawable.ic_limits),
-        SCREEN_TIME("Screen time", "Track time in the apps you choose.", R.drawable.ic_screen_time),
         PAYMENTS("Payments", "Pause protection when you need to pay.", R.drawable.ic_payments),
-        SETTINGS("Settings", "Permissions, protection, and backups.", R.drawable.ic_settings),
+        SETTINGS("Settings", "Permissions, protection, and diagnostics.", R.drawable.ic_settings),
     }
 
     private lateinit var settings: Settings
@@ -53,6 +51,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LegacyCleanup.run(this)
         settings = Settings(this)
         lock = Lock(this)
         expanded.addAll(savedInstanceState?.getStringArrayList("expanded") ?: emptyList())
@@ -77,8 +76,8 @@ class MainActivity : Activity() {
             addView(root)
         }
         navigation = LinearLayout(this).apply {
-            setPadding(ui.dp(5), ui.dp(5), ui.dp(5), ui.dp(5))
-            background = ui.shape(ui.surface, ui.line, 24)
+            setPadding(ui.dp(5), ui.dp(5), ui.dp(10), ui.dp(10))
+            background = ui.raised(ui.surface, 24)
         }
         val shell = column().apply {
             setBackgroundColor(ui.bg)
@@ -146,7 +145,7 @@ class MainActivity : Activity() {
         Page.entries.forEach { destination ->
             val item = column().apply {
                 gravity = Gravity.CENTER
-                minimumHeight = ui.dp(55)
+                minimumHeight = ui.dp(62)
                 setPadding(ui.dp(2), ui.dp(4), ui.dp(2), ui.dp(4))
                 isFocusable = true
                 contentDescription = destination.label
@@ -158,8 +157,8 @@ class MainActivity : Activity() {
                     }
                 }
                 addView(android.widget.FrameLayout(this@MainActivity).apply {
-                    addView(ui.icon(destination.icon, 19), android.widget.FrameLayout.LayoutParams(ui.dp(19), ui.dp(19), Gravity.CENTER))
-                }, LinearLayout.LayoutParams(ui.dp(42), ui.dp(27)))
+                    addView(ui.icon(destination.icon, 23), android.widget.FrameLayout.LayoutParams(ui.dp(23), ui.dp(23), Gravity.CENTER))
+                }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(35)))
                 addView(ui.text(destination.label, 11f, strong = true).apply {
                     gravity = Gravity.CENTER
                     setLineSpacing(0f, 1f)
@@ -189,10 +188,12 @@ class MainActivity : Activity() {
             item.isSelected = selected
             item.background = ui.ripple(radius = 17)
             val indicator = item.getChildAt(0) as ViewGroup
-            indicator.background = if (selected) ui.shape(ui.accentSurface, radius = 16) else null
+            indicator.background = if (selected) ui.raised(ui.yellow, 12, 3) else null
+            val inset = if (selected) ui.dp(3) else 0
+            indicator.setPadding(0, 0, inset, inset)
             (indicator.getChildAt(0) as android.widget.ImageView).imageTintList =
-                ui.colors(if (selected) ui.accent else ui.sub)
-            (item.getChildAt(1) as TextView).setTextColor(if (selected) ui.accent else ui.sub)
+                ui.colors(if (selected) ui.fg else ui.sub)
+            (item.getChildAt(1) as TextView).setTextColor(if (selected) ui.fg else ui.sub)
         }
     }
 
@@ -203,12 +204,11 @@ class MainActivity : Activity() {
 
     private val connectionTick = Runnable { render() }
     private val breatherTick = Runnable { DetachService.refreshSettings(); render() }
-    private val focusExpiry = Runnable { render() }
 
     override fun onResume() {
         super.onResume()
+        if (FocusEntry.closeIfActive(this)) return
         visitActive = true
-        UsageArchiveJobs.schedule(this)
         Pause.resumeIfDue(this)
         Pause.refreshNotification(this)
         render()
@@ -218,13 +218,12 @@ class MainActivity : Activity() {
         root.removeCallbacks(pauseTick)
         root.removeCallbacks(connectionTick)
         root.removeCallbacks(breatherTick)
-        root.removeCallbacks(focusExpiry)
         super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && !FocusSession.active(this)) ui.systemBars(window)
+        if (hasFocus && !isFinishing && !FocusEntry.closeIfActive(this)) ui.systemBars(window)
     }
 
     override fun onStop() {
@@ -249,7 +248,6 @@ class MainActivity : Activity() {
         root.removeCallbacks(pauseTick)
         root.removeCallbacks(connectionTick)
         root.removeCallbacks(breatherTick)
-        root.removeCallbacks(focusExpiry)
         root.removeAllViews()
         root.addView(pageHeading().apply { tag = "page-heading" })
         root.addView(ui.space(14))
@@ -276,12 +274,10 @@ class MainActivity : Activity() {
         val resetRemaining = budget?.let { (it.periodEnd - System.currentTimeMillis()).coerceAtLeast(1L) } ?: 0L
         val nextBreatherChange = listOf(breatherRemaining, cooldownRemaining, resetRemaining).filter { it > 0 }.minOrNull()
         if (nextBreatherChange != null) root.postDelayed(breatherTick, nextBreatherChange + 1L)
-        val focusRemaining = FocusSession.remainingMs(this)
-        if (focusRemaining > 0L) root.postDelayed(focusExpiry, focusRemaining)
         when (page) {
             Page.SESSIONS -> {
                 root.addView(ui.space(12))
-                root.addView(focus(focusRemaining > 0L).apply { tag = "focus" })
+                root.addView(focus().apply { tag = "focus" })
                 root.addView(ui.space(12))
                 root.addView(BreatherControls.build(this) {
                     DetachService.refreshSettings()
@@ -299,16 +295,13 @@ class MainActivity : Activity() {
                 root.addView(ui.space(10))
                 root.addView(blockedApps(permanent = true).apply { tag = "permanent-blocks" })
             }
-            Page.SCREEN_TIME -> root.addView(ScreenTimePage.build(this, ::render) {
-                open(PauseForegroundMonitor.usageAccessIntent(this))
-            }.apply { tag = "screen-time" })
             Page.PAYMENTS -> root.addView(payments(paused).apply { tag = "payments" })
             Page.SETTINGS -> {
+                root.addView(themeSelector().apply { tag = "app-theme" })
+                root.addView(ui.space(12))
                 root.addView(setup().apply { tag = "setup" })
                 root.addView(ui.space(10))
                 root.addView(protection().apply { tag = "protection" })
-                root.addView(ui.space(10))
-                root.addView(usageBackupSettings().apply { tag = "usage-backup" })
                 root.addView(ui.space(10))
                 root.addView(ui.card(14).apply {
                     addView(privacy().apply { tag = "privacy" })
@@ -345,88 +338,6 @@ class MainActivity : Activity() {
         }
         rendered = true
         pageChanged = false
-    }
-
-    private fun usageBackupSettings() = ui.card().apply {
-        addView(cardHeading(R.drawable.ic_screen_time, "Screen time backup"))
-        addView(ui.space(10))
-        val configured = UsageBackup.configured(this@MainActivity)
-        val saved = UsageBackup.lastSaved(this@MainActivity)
-        val status = when {
-            !configured -> "Choose a folder for automatic backups at local midnight. Use a synced folder or copy the files before changing phones."
-            UsageBackup.failed(this@MainActivity) -> "The last backup failed. Retry or choose another folder."
-            saved > 0L -> "Last saved ${android.text.format.DateFormat.getMediumDateFormat(this@MainActivity).format(java.util.Date(saved))}. Scheduled for local midnight. Android may delay background saves."
-            else -> "Midnight backup is enabled."
-        }
-        addView(ui.note(status).apply { setPadding(0, 0, 0, ui.dp(8)) })
-        addView(ui.secondary(if (configured) "Change backup folder" else "Choose backup folder") {
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
-            ), BACKUP_FOLDER)
-        })
-        if (configured) {
-            addView(ui.quiet("Back up now") {
-                backupAction {
-                    UsageArchiveJobs.collect(it)
-                    if (UsageBackup.save(it, force = true)) "Screen time backup saved." else "Couldn’t save the backup. Check the folder."
-                }
-            })
-            addView(ui.quiet("Stop daily backups") {
-                backupAction {
-                    UsageBackup.disable(it)
-                    UsageArchiveJobs.schedule(it)
-                    "Daily backups stopped. Existing files were kept."
-                }
-            })
-        }
-        addView(ui.quiet("Restore screen time backup") {
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), BACKUP_RESTORE)
-        })
-        addView(ui.note("Restore merges daily totals without counting them twice. Backups contain app names and usage totals.").apply {
-            setPadding(0, ui.dp(4), 0, ui.dp(12))
-        })
-    }
-
-    @Deprecated("Activity result from the system file picker")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || requestCode !in setOf(BACKUP_FOLDER, BACKUP_RESTORE)) return
-        val result = data ?: return
-        val uri = result.data?.takeIf { it.scheme == "content" } ?: return
-        if (requestCode == BACKUP_FOLDER) {
-            if (runCatching {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            }.isFailure) {
-                toast("Couldn’t keep access to that backup folder.")
-                return
-            }
-            backupAction {
-                UsageBackup.configure(it, uri)
-                UsageArchiveJobs.collect(it)
-                val saved = UsageBackup.save(it, force = true)
-                UsageArchiveJobs.schedule(it)
-                if (saved) "Midnight backup enabled." else "Couldn’t write to the chosen folder."
-            }
-        } else {
-            backupAction {
-                val count = UsageBackup.restore(it, uri)
-                "Backup merged. $count daily app records checked."
-            }
-        }
-    }
-
-    private fun backupAction(action: (android.content.Context) -> String) {
-        val app = applicationContext
-        UsageArchiveJobs.worker.execute {
-            val message = runCatching { action(app) }.getOrDefault("Couldn’t read this backup. Existing history was kept.")
-            runOnUiThread {
-                if (!isFinishing && !isDestroyed) {
-                    toast(message)
-                    if (visitActive) render()
-                }
-            }
-        }
     }
 
     private fun status(paused: Boolean): View {
@@ -484,6 +395,34 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun themeSelector() = ui.card().apply {
+        addView(ui.text("App theme", 18f, strong = true).apply { isAccessibilityHeading = true })
+        addView(ui.space(10))
+        addView(LinearLayout(this@MainActivity).apply {
+            val stacked = resources.configuration.run { screenWidthDp < 340 || fontScale > 1.2f }
+            orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            val current = appTheme
+            AppTheme.entries.forEachIndexed { index, theme ->
+                val select = {
+                    if (theme != current) {
+                        selectTheme(theme)
+                        // Switching between System and the same current color may not recreate the activity.
+                        if (Build.VERSION.SDK_INT >= 31) render()
+                    }
+                }
+                val button = if (theme == current) ui.primary(theme.label, select) else ui.secondary(theme.label, select)
+                button.isSelected = theme == current
+                button.setPadding(ui.dp(3), ui.dp(6), ui.dp(7), ui.dp(10))
+                val params = if (stacked) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                if (index > 0) {
+                    if (stacked) params.topMargin = ui.dp(6) else params.marginStart = ui.dp(6)
+                }
+                addView(button, params)
+            }
+        })
+    }
+
     private fun setup() = ui.card().apply {
         val enabled = serviceEnabled()
         addView(cardHeading(R.drawable.ic_settings, "Accessibility", if (enabled) "Enabled in Android settings."
@@ -507,37 +446,35 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun focus(active: Boolean) = ui.hero(column().apply {
+    private fun focus() = ui.hero(column().apply {
             setPadding(ui.dp(18), ui.dp(17), ui.dp(18), ui.dp(18))
-            addView(ui.badge(R.drawable.ic_sessions, 40, ui.onAccent, ui.accent))
+            addView(LinearLayout(this@MainActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(ui.badge(R.drawable.ic_sessions, 42, ui.fg, ui.yellow))
+                addView(ui.display("Focus mode", 28f).apply {
+                    isAccessibilityHeading = true
+                    setPaddingRelative(ui.dp(12), 0, 0, 0)
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            })
+            addView(ui.space(8))
+            addView(ui.note("Block selected apps until the timer ends. Detach and its Accessibility switch will also be locked."))
+            addView(ui.space(12))
+            addView(focusAppsRow())
             addView(ui.space(10))
-            addView(ui.display("Focus mode", 31f).apply { isAccessibilityHeading = true })
-            if (active) {
-                addView(ui.note("Session in progress"))
-                addView(ui.space(12))
-                addView(ui.primary("Return to Focus") {
-                    if (DetachService.isRunning) {
-                        DetachService.openFocusHome()
-                    } else {
-                        open(Intent(this@MainActivity, FocusActivity::class.java))
-                    }
-                })
-            } else {
-                addView(ui.note("Keep the apps you need and pause the rest.").apply {
-                    setPadding(0, ui.dp(4), 0, ui.dp(14))
-                })
-                addView(ui.primary("Set Focus duration") { chooseFocusDuration() })
-                addView(ui.space(8))
-                addView(focusAppsRow())
-                addView(ui.quiet("Add Focus widget") { addHomeWidget(FocusWidgetProvider::class.java, "Focus timer") })
-            }
+            addView(ui.primary("Set Focus duration") {
+                if (settings.focusBlockedPackages.isEmpty()) {
+                    toast("Choose at least one app to block first.")
+                    FocusAppPicker.show(this@MainActivity) { render() }
+                } else chooseFocusDuration()
+            })
+            addView(ui.quiet("Add Focus widget") { addHomeWidget(FocusWidgetProvider::class.java, "Focus timer") })
     })
 
     private fun focusAppsRow(): View {
-        val apps = FocusAppPicker.allowedApps(this)
-        val preview = apps.take(3).joinToString(", ") { it.name }
+        val apps = settings.focusBlockedPackages.map(::applicationLabel).sortedWith(String.CASE_INSENSITIVE_ORDER)
+        val preview = apps.take(3).joinToString(", ")
         val summary = when {
-            apps.isEmpty() -> "No apps available"
+            apps.isEmpty() -> "No apps selected"
             apps.size <= 3 -> preview
             else -> "$preview +${apps.size - 3} more"
         }
@@ -547,11 +484,11 @@ class MainActivity : Activity() {
             setPaddingRelative(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8))
             minimumHeight = ui.dp(56)
             isFocusable = true
-            contentDescription = "Choose allowed apps. ${apps.size} available during Focus."
+            contentDescription = "Choose apps to block during Focus. ${apps.size} selected."
             addView(ui.badge(R.drawable.ic_apps, 32))
             addView(column().apply {
                 setPaddingRelative(ui.dp(9), 0, ui.dp(6), 0)
-                addView(ui.text("Choose allowed apps", 14f, strong = true))
+                addView(ui.text("Choose apps to block", 14f, strong = true))
                 addView(ui.note(summary).apply {
                     maxLines = 2
                     ellipsize = android.text.TextUtils.TruncateAt.END
@@ -563,8 +500,7 @@ class MainActivity : Activity() {
     }
 
     private fun chooseFocusDuration() = FocusDurationPicker.show(this) { seconds ->
-        FocusEntry.startOrReturn(this, seconds)
-        render()
+        FocusEntry.start(this, seconds)
     }
 
     private fun instagram() = ui.card(14).apply {
@@ -803,7 +739,7 @@ class MainActivity : Activity() {
     }
 
     private fun privacy() = disclosure("privacy-info", "Private by design") {
-        addView(ui.note("Detach has no internet permission.\n\nScreen content is read only in Instagram, YouTube and protected Settings pages. Payment monitoring checks package names. Screen time saves daily totals for selected apps on this phone. If you set up a backup, those totals and app names are copied to the folder you choose.\n\nPreferences, a hashed password, pause timing, recent Breather timing and diagnostic counters stay in private on-device storage. Screen content is not saved."))
+        addView(ui.note("Detach has no internet permission.\n\nScreen content is read only in Instagram, YouTube and protected Settings pages. Payment monitoring checks package names.\n\nPreferences, a hashed password, pause timing and diagnostic counters stay in private on-device storage. Screen content is not saved."))
         addView(ui.space(12))
     }
 
@@ -818,8 +754,13 @@ class MainActivity : Activity() {
 
     private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-    private fun pageHeading() = ui.card(fill = ui.accentSurface).apply {
-        setPaddingRelative(ui.dp(17), ui.dp(15), ui.dp(17), ui.dp(16))
+    private fun pageHeading() = ui.card(fill = when (page) {
+        Page.SESSIONS -> ui.mint
+        Page.LIMITS -> ui.yellow
+        Page.PAYMENTS -> ui.peach
+        Page.SETTINGS -> ui.sky
+    }).apply {
+        setPaddingRelative(ui.dp(17), ui.dp(15), ui.dp(22), ui.dp(21))
         addView(LinearLayout(this@MainActivity).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(ui.badge(R.drawable.ic_mark, 28, ui.onAccent, ui.accent))
@@ -1068,8 +1009,4 @@ class MainActivity : Activity() {
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
-    private companion object {
-        const val BACKUP_FOLDER = 81
-        const val BACKUP_RESTORE = 82
-    }
 }

@@ -1,7 +1,6 @@
 package io.github.detach
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -34,12 +33,12 @@ class DetachService : AccessibilityService() {
     private lateinit var yt: YouTubeRules
     private lateinit var cover: FeedCover
     private lateinit var guard: GuardOverlay
-    private lateinit var focusHome: FocusOverlay
     private lateinit var lock: Lock
     private val coverState = CoverState()
     private val coverRevision = AtomicLong()
     private val guardRevision = AtomicLong()
     @Volatile private var coverPackage: String? = null
+    private var focusCoverScene: FeedCover.Scene? = null
     @Volatile private var guardPackage: String? = null
 
     private val main = Handler(Looper.getMainLooper())
@@ -55,6 +54,7 @@ class DetachService : AccessibilityService() {
     private var cooldownUntil = 0L
     private var pausedUntil = 0L
     private var loadingSince = 0L
+    private var lastFocusCountdownSecond = -1L
     private val recentActions = ArrayDeque<Long>()
     @Volatile private var coverOn = false
     @Volatile private var guardOn = false
@@ -82,18 +82,28 @@ class DetachService : AccessibilityService() {
         }
     }
 
-    private val focusRestoreWatchdog = object : Runnable {
+    // Cold launches sometimes report the previous window or no window on the first event.
+    // Retry by package name only, and release a stationary cover at the persisted deadline.
+    private val focusWatchdog = object : Runnable {
         override fun run() {
             if (pausing) return
-            if (!FocusSession.active(this@DetachService)) {
-                FocusLaunchGate.clear()
-                focusHome.clear()
-                updateEventFilter()
-                requestEval(immediate = true)
-                return
+            val left = FocusSession.remainingMs(this@DetachService)
+            if (left > 0L) {
+                val seconds = (left + 999L) / 1_000L
+                if (seconds != lastFocusCountdownSecond) {
+                    lastFocusCountdownSecond = seconds
+                    main.post { if (cover.isShowing) cover.updateRemaining(FocusSession.remainingMs(this@DetachService)) }
+                }
+                if (!coverOn && foreground() in settings.focusBlockedPackages) requestEval(immediate = true)
+                worker.postDelayed(this, minOf(left, WATCHDOG_MS))
+            } else main.post {
+                if (!pausing) {
+                    lastFocusCountdownSecond = -1L
+                    Pause.refreshNotification(this@DetachService)
+                    updateEventFilter()
+                    requestEval(immediate = true)
+                }
             }
-            syncFocusHome()
-            main.postDelayed(this, 180)
         }
     }
 
@@ -134,7 +144,6 @@ class DetachService : AccessibilityService() {
         cover = FeedCover(this, onBackToStories = { backToStories() }, onBackToSearch = { backToSearch() })
         lock = Lock(this)
         guard = GuardOverlay(this, onUnlock = { openUnlock() }, onGoBack = { leaveProtectedPage() })
-        focusHome = FocusOverlay(this)
         thread = HandlerThread("detach").also { it.start() }
         worker = Handler(thread.looper)
         updateEventFilter()
@@ -154,7 +163,6 @@ class DetachService : AccessibilityService() {
 
         pausing = false
         instance = this
-        if (FocusSession.active(this)) main.post(focusRestoreWatchdog)
         // Running again: any pause is over, and the "on" notification goes (back) up.
         Pause.onServiceStarted(this)
         refreshBreather()
@@ -214,8 +222,6 @@ class DetachService : AccessibilityService() {
         if (::worker.isInitialized) worker.removeCallbacksAndMessages(null)
         if (::cover.isInitialized) cover.hide()
         if (::guard.isInitialized) guard.hide()
-        if (::focusHome.isInitialized) focusHome.clear()
-        FocusLaunchGate.clear()
         coverState.clear()
         pending = null
         pendingPackage = null
@@ -224,21 +230,11 @@ class DetachService : AccessibilityService() {
     }
 
     private fun updateEventFilter() {
+        worker.removeCallbacks(focusWatchdog)
+        val left = FocusSession.remainingMs(this)
+        if (left > 0L) worker.postDelayed(focusWatchdog, minOf(left, WATCHDOG_MS))
         serviceInfo?.let { info ->
-            val focus = FocusSession.active(this)
-            // Focus is an allowlist: it must see every foreground package in order to send an
-            // indirect launch (notification, deep link, Recents, launcher) back to Focus.
-            info.packageNames = if (focus) null
-                else (settings.eventPackages() + settings.enforcedBlockedPackages).toTypedArray()
-            val windowFlag = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-            val windowEvent = AccessibilityEvent.TYPE_WINDOWS_CHANGED
-            if (focus && Build.VERSION.SDK_INT >= 33) {
-                info.flags = info.flags or windowFlag
-                info.eventTypes = info.eventTypes or windowEvent
-            } else {
-                info.flags = info.flags and windowFlag.inv()
-                info.eventTypes = info.eventTypes and windowEvent.inv()
-            }
+            info.packageNames = (settings.eventPackages() + settings.enforcedBlockedPackages).toTypedArray()
             info.notificationTimeout = 16
             serviceInfo = info
         }
@@ -246,18 +242,10 @@ class DetachService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (pausing || !::worker.isInitialized) return
-        if (FocusSession.active(this)) {
-            // A keyboard or a background app can emit a window event. The active window
-            // determines what to cover. The watchdog catches transitions Android doesn't report.
-            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) syncFocusHome()
-            if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED && ::focusHome.isInitialized) {
-                focusHome.refreshVolumePanel()
-            }
-            return
-        }
         val pkg = event.packageName?.toString() ?: return
         val activePackage = foreground()
-        if (activePackage in settings.enforcedBlockedPackages || coverOn && coverPackage in settings.enforcedBlockedPackages) {
+        val blocked = settings.enforcedBlockedPackages
+        if (activePackage in blocked || pkg in blocked || coverOn && coverPackage in blocked) {
             val changed = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || activePackage != coverPackage
             requestEval(immediate = changed, gap = 120)
             return
@@ -310,25 +298,6 @@ class DetachService : AccessibilityService() {
         requestEval(immediate = windowChanged, gap = gap)
     }
 
-    private fun syncFocusHome() {
-        if (!::focusHome.isInitialized) return
-        val pkg = foreground() ?: return
-        when {
-            pkg in settings.focusAllowedPackages -> {
-                FocusLaunchGate.clear()
-                focusHome.hide()
-            }
-            pkg in Targets.SYSTEM_UI -> focusHome.hide()
-            pkg == currentImePackage() -> Unit
-            else -> focusHome.show()
-        }
-    }
-
-    /** IMEs such as Gboard have their own packages. They don't replace the foreground app. */
-    private fun currentImePackage(): String? = android.provider.Settings.Secure.getString(
-        contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD,
-    )?.substringBefore('/')
-
     /** Package of the focused window. Only the name is read, never its content. */
     private fun foreground(): String? = rootInActiveWindow?.packageName?.toString()
 
@@ -363,15 +332,8 @@ class DetachService : AccessibilityService() {
 
     private fun evaluate() {
         if (pausing) return
-        if (FocusSession.active(this)) {
-            if (coverOn) hideCover()
-            if (guardOn) hideGuard()
-            pending = null
-            pendingPackage = null
-            return
-        }
         val root = rootInActiveWindow
-        // Only the package name is looked at here; anything that isn't Instagram/YouTube is ignored.
+        // Whole-app blocks use package name and geometry only.
         val pkg = root?.packageName?.toString()
         if (pkg != null && pkg in settings.enforcedBlockedPackages) {
             hideGuard()
@@ -419,7 +381,10 @@ class DetachService : AccessibilityService() {
             pending = null
             ig.reset()
             val snap = Snap(root, w, h)
-            if (Guard.isProtectedScreen(snap) && (BreatherBudget.restrictionsLocked(this) || !Guard.isGranted())) showGuard(pkg!!, win) else hideGuard()
+            val focusLocked = FocusSession.active(this) && Guard.isDetachAccessibilityPage(snap)
+            if (focusLocked || Guard.isProtectedScreen(snap) && (BreatherBudget.restrictionsLocked(this) || !Guard.isGranted())) {
+                showGuard(pkg!!, win, focusLocked)
+            } else hideGuard()
             return
         }
         hideGuard()
@@ -545,7 +510,7 @@ class DetachService : AccessibilityService() {
         }
     }
 
-    private fun showGuard(pkg: String, win: Rect) {
+    private fun showGuard(pkg: String, win: Rect, focusLocked: Boolean) {
         if (pausing) return
         val first = !guardOn
         guardOn = true
@@ -573,7 +538,11 @@ class DetachService : AccessibilityService() {
                 return@post
             }
             if (pausing || revision != guardRevision.get()) return@post
-            guard.show(pw, bio, window, BreatherBudget.restrictionsLocked(this))
+            if (focusLocked && !FocusSession.active(this)) {
+                requestEval(immediate = true)
+                return@post
+            }
+            guard.show(pw, bio, window, BreatherBudget.restrictionsLocked(this), focusLocked)
         }
         if (first && !coverOn) worker.postDelayed(watchdog, WATCHDOG_MS)
         if (first) health.lastAction("protected Detach's settings page")
@@ -589,6 +558,12 @@ class DetachService : AccessibilityService() {
 
     private fun openUnlock() {
         if (pausing || foreground() !in Targets.GUARDED) return
+        val root = rootInActiveWindow
+        if (FocusSession.active(this) && root != null && Guard.isDetachAccessibilityPage(
+                Snap(root, screenSize().first, screenSize().second))) {
+            requestEval(immediate = true)
+            return
+        }
         if (BreatherBudget.restrictionsLocked(this)) {
             android.widget.Toast.makeText(this, "Detach settings are locked until the daily allowance resets.", android.widget.Toast.LENGTH_LONG).show()
             return
@@ -624,6 +599,7 @@ class DetachService : AccessibilityService() {
     private fun showCover(frame: CoverFrame) {
         if (pausing) return
         val first = !coverOn
+        if (first || coverPackage != frame.pkg) focusCoverScene = null
         coverOn = true
         coverPackage = frame.pkg
         val revision = coverRevision.incrementAndGet()
@@ -643,7 +619,7 @@ class DetachService : AccessibilityService() {
             val window = Rect().also { root.getBoundsInScreen(it) }
             val (width, height) = screenSize()
             val bounds = Rect(frame.bounds)
-            val screen = if (frame.pkg in settings.enforcedBlockedPackages) wholeAppScreenBounds(width, height)
+            val screen = if (blocked) wholeAppScreenBounds(width, height)
                 else safeScreenBounds(width, height)
             if (!window.intersect(screen) || !bounds.intersect(window)) {
                 cover.hide()
@@ -651,7 +627,16 @@ class DetachService : AccessibilityService() {
                 return@post
             }
             if (pausing || revision != coverRevision.get()) return@post
-            cover.show(bounds, frame.label, frame.backToStories, frame.backToSearch)
+            val focusBlocked = blocked && FocusSession.active(this) && frame.pkg in settings.focusBlockedPackages
+            val scene = when {
+                focusBlocked -> (focusCoverScene ?: FeedCover.focusScenes.random().also { focusCoverScene = it })
+                blocked -> FeedCover.Scene.APP
+                frame.pkg == Targets.INSTAGRAM -> FeedCover.Scene.INSTAGRAM
+                frame.pkg == Targets.YOUTUBE -> FeedCover.Scene.SHORTS
+                else -> FeedCover.Scene.APP
+            }
+            cover.show(bounds, frame.label, frame.backToStories, frame.backToSearch, scene,
+                if (focusBlocked) FocusSession.remainingMs(this) else null)
             if (!cover.isShowing) coverOn = false
         }
         if (first && !guardOn) worker.postDelayed(watchdog, WATCHDOG_MS)
@@ -659,6 +644,7 @@ class DetachService : AccessibilityService() {
 
     private fun hideCover() {
         coverOn = false
+        focusCoverScene = null
         coverPackage = null
         val revision = coverRevision.incrementAndGet()
         if (!guardOn) worker.removeCallbacks(watchdog)
@@ -741,13 +727,6 @@ class DetachService : AccessibilityService() {
                 }
             }
         }
-
-        /** Shows the Focus home without adding a normal Activity to Recents. */
-        fun openFocusHome() { instance?.let { service ->
-            service.focusHome.show()
-            service.main.removeCallbacks(service.focusRestoreWatchdog)
-            service.main.postDelayed(service.focusRestoreWatchdog, 180)
-        } }
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -761,7 +740,6 @@ class DetachService : AccessibilityService() {
         main.post {
             if (::cover.isInitialized && coverVersion == coverRevision.get()) cover.hide()
             if (::guard.isInitialized && guardVersion == guardRevision.get()) guard.hide()
-            if (::focusHome.isInitialized) focusHome.hide()
         }
         coverOn = false
         guardOn = false

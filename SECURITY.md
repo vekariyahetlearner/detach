@@ -76,7 +76,7 @@ Checked fine: no `INTERNET`; `allowBackup=false`; `UnlockActivity` and the servi
 ## Verifying a release yourself
 
 ```sh
-# permissions: POST_NOTIFICATIONS, USE_BIOMETRIC, RECEIVE_BOOT_COMPLETED, WRITE_SECURE_SETTINGS only
+# permissions include notifications, optional Usage Access/payment monitoring, biometrics and boot reminders
 aapt2 dump permissions Detach-<version>.apk
 # not debuggable: should print nothing
 aapt2 dump badging Detach-<version>.apk | grep debuggable
@@ -86,9 +86,9 @@ apksigner verify --print-certs Detach-<version>.apk
 
 Release signing certificate (SHA-256):
 ```
-dd6a82f45e22d93904bfff00bd4ff94a0d1ae4d8862bff9304b7e7a461495889
+9a5a877f8d008d76387a5088a80285c72ed06b52dfb21de7f59f080328a8ca80
 ```
-The certificate was created before the rename, so its name still reads `CN=Unreel`; the fingerprint is what matters.
+The 0.6.0 public repository uses a new `CN=Detach` signing key. APKs signed with the older `CN=Unreel` key or a debug key cannot update to this release in place; Android requires uninstalling the old app first, which removes its local settings.
 
 If a file claiming to be Detach has a different fingerprint, it wasn't built by this project. Don't install it.
 

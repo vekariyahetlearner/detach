@@ -1,6 +1,5 @@
 package io.github.detach
 
-import android.app.Activity
 import android.os.Bundle
 import android.widget.ScrollView
 import android.widget.LinearLayout
@@ -11,7 +10,7 @@ import android.widget.Toast
  * exists), then asks the running service to switch itself off for a few minutes.
  * Not reachable by other apps.
  */
-class PauseActivity : Activity() {
+class PauseActivity : ThemedActivity() {
 
     private var asked = false
 

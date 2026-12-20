@@ -111,12 +111,10 @@ class ManifestTest {
         assertEquals(setOf("android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_SPECIAL_USE"),
             permissions.filter { it.startsWith("android.permission.FOREGROUND_SERVICE") }.toSet())
         assertFalse("android.permission.QUERY_ALL_PACKAGES" in permissions)
-        assertEquals(setOf("io.github.detach.DetachService", "io.github.detach.PauseForegroundMonitor", "io.github.detach.UsageArchiveService"),
+        assertEquals(setOf("io.github.detach.DetachService", "io.github.detach.PauseForegroundMonitor"),
             info.services.orEmpty().map { it.name }.toSet())
         val monitor = info.services.orEmpty().single { it.name.endsWith(".PauseForegroundMonitor") }
         assertFalse(monitor.exported)
-        val archive = info.services.orEmpty().single { it.name.endsWith(".UsageArchiveService") }
-        assertEquals("android.permission.BIND_JOB_SERVICE", archive.permission)
     }
 
     @Test fun `permission surface is limited to local authentication reminders and explicit resume`() {
@@ -132,7 +130,7 @@ class ManifestTest {
         assertEquals(0, ctx.applicationInfo.flags and ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC)
         assertTrue(info.providers.orEmpty().isEmpty())
         assertEquals(setOf("io.github.detach.PauseReceiver", "io.github.detach.PaymentWidgetProvider",
-            "io.github.detach.FocusWidgetProvider", "io.github.detach.UsageArchiveClockReceiver"),
+            "io.github.detach.FocusWidgetProvider"),
             info.receivers.orEmpty().map { it.name }.toSet())
         info.receivers.orEmpty().forEach { assertFalse(it.exported) }
     }

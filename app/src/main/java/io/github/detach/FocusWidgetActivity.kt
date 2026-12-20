@@ -1,6 +1,5 @@
 package io.github.detach
 
-import android.app.Activity
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
@@ -8,13 +7,14 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 
 /** A short, excluded-from-recents sheet over the home screen. */
-class FocusWidgetActivity : Activity() {
+class FocusWidgetActivity : ThemedActivity() {
     private var picker: FocusDurationPicker? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val lastDuration = FocusSession.lastDurationSeconds(this)
-        if (intent.action == START_SAVED || FocusSession.active(this)) {
+        if (FocusEntry.closeIfActive(this)) return
+        if (intent.action == START_SAVED) {
             start(lastDuration)
             return
         }
@@ -38,6 +38,7 @@ class FocusWidgetActivity : Activity() {
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
             addView(ui.space(12))
+            addView(ui.note("Selected apps, Detach and its Accessibility switch will be locked until the timer ends."))
             addView(preview)
             addView(duration.view)
             addView(ui.space(16))
@@ -53,7 +54,7 @@ class FocusWidgetActivity : Activity() {
     }
 
     private fun start(seconds: Long) {
-        FocusEntry.startOrReturn(this, seconds)
+        FocusEntry.start(this, seconds)
         finish()
     }
 

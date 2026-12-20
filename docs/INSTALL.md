@@ -105,7 +105,7 @@ Foreground app detection is a new, separate **off-by-default** opt-in, even if a
 
 ## Updating
 
-Install the new APK over the old one with Option A or B. Your switches and password stay, as long as the new APK is signed with the same key (official releases always are).
+Install the new APK over the old one with Option A or B. Your switches and password stay when both APKs use the same signing key. The 0.6.0 public repository starts a new release signing key, so builds signed with the former `CN=Unreel` key or a debug key require an uninstall first.
 
 If Android says **"App not installed: package conflicts"**, the new APK was signed with a different key. You'd have to uninstall Detach first, which resets its switches and password.
 

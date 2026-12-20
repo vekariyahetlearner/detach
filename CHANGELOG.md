@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+- Refined the light and dark palettes with slightly richer section colors and a new broken-orbit launcher icon.
+- Reworked Focus around a timed app blocklist, rotating mascots, a countdown overlay and ongoing notification, and protection for Detach's Accessibility switch.
+- Removed the Screen Time report, archive, backups, scheduled jobs, and stored local report data.
+
+
 ## 0.5.0 (unreleased)
 
 - Improve system light/dark compatibility, including readable disabled controls, distinct switch tracks/thumbs, button press/focus feedback and native dialog themes.

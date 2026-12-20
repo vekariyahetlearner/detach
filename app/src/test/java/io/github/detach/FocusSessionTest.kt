@@ -1,8 +1,6 @@
 package io.github.detach
 
 import android.content.Context
-import android.view.View
-import android.widget.TextView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,7 +18,6 @@ class FocusSessionTest {
     @Before fun reset() {
         context.getSharedPreferences("focus_session", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().clear().commit()
-        FocusActivity.active = false
     }
 
     @Test fun `one minute test session is active and expires automatically`() {
@@ -32,12 +29,12 @@ class FocusSessionTest {
         assertFalse(FocusSession.active(context))
     }
 
-    @Test fun `useful communication apps are preselected for a first Focus test`() {
-        val allowed = Settings(context).focusAllowedPackages
-        assertTrue("com.whatsapp" in allowed)
-        assertTrue("com.google.android.apps.docs" in allowed)
-        assertTrue(allowed.any { it.endsWith(".dialer") })
-        assertTrue(allowed.any { it.endsWith(".contacts") })
+    @Test fun `previously allowed apps never become Focus blocks`() {
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+            .putStringSet("focus_allowed_packages", setOf("com.whatsapp")).commit()
+        assertTrue(Settings(context).focusBlockedPackages.isEmpty())
+        FocusSession.start(context, 1)
+        assertFalse("com.whatsapp" in Settings(context).enforcedBlockedPackages)
     }
 
     @Test fun `countdown rounds partial seconds and displays hours for long sessions`() {
@@ -46,30 +43,35 @@ class FocusSessionTest {
         assertEquals("1:01:01 remaining", FocusSession.remainingLabel(3_660_001))
     }
 
-    @Test fun `empty saved allowlist recovers to useful defaults`() {
-        Settings(context).focusAllowedPackages = emptySet()
-        assertTrue("com.whatsapp" in Settings(context).focusAllowedPackages)
+    @Test fun `temporary blocks are frozen until expiry and do not overwrite ordinary blocks`() {
+        val settings = Settings(context)
+        settings.blockedPackages = setOf("example.regular")
+        settings.focusBlockedPackages = setOf("example.focus", "com.android.settings", "com.android.systemui", context.packageName)
+        assertEquals(setOf("example.regular"), settings.enforcedBlockedPackages)
+        FocusSession.start(context, 1)
+        settings.focusBlockedPackages = emptySet()
+        assertEquals(setOf("example.regular", "example.focus"), Settings(context).enforcedBlockedPackages)
+        FocusSession.end(context)
+        assertEquals(setOf("example.regular"), settings.enforcedBlockedPackages)
+        assertEquals(setOf("example.focus"), settings.focusBlockedPackages)
     }
 
-    @Test fun `Focus home has no back exit while its session remains active`() {
+    @Test fun `Detach closes during Focus and opens normally after expiry`() {
         FocusSession.start(context, 1)
-        val activity = Robolectric.buildActivity(FocusActivity::class.java).setup().get()
-        activity.onBackPressed()
-        assertFalse(activity.isFinishing)
+        val active = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        assertTrue(active.isFinishing)
         assertTrue(FocusSession.active(context))
+        FocusSession.end(context)
+        assertFalse(Robolectric.buildActivity(MainActivity::class.java).setup().get().isFinishing)
     }
 
-    @Test fun `Focus home communicates active state and remaining time`() {
-        FocusSession.start(context, 1)
-        val activity = Robolectric.buildActivity(FocusActivity::class.java).setup().get()
-        val text = descendants(activity.findViewById(android.R.id.content)).filterIsInstance<TextView>().joinToString(" ") { it.text }
-        assertTrue(text.contains("FOCUS ACTIVE"))
-        assertTrue(text.contains("remaining"))
-        assertTrue(text.contains("Locked until the timer ends"))
-    }
-
-    private fun descendants(view: View): List<View> {
-        val children = if (view is android.view.ViewGroup) (0 until view.childCount).flatMap { descendants(view.getChildAt(it)) } else emptyList()
-        return listOf(view) + children
+    @Test fun `widget cannot start an empty session or restart an active one`() {
+        val activity = Robolectric.buildActivity(FocusWidgetActivity::class.java).setup().get()
+        FocusEntry.start(activity, 3600L)
+        assertFalse(FocusSession.active(context))
+        FocusSession.startSeconds(context, 30)
+        FocusEntry.start(activity, 3600L)
+        assertTrue(activity.isFinishing)
+        assertEquals(30L, FocusSession.lastDurationSeconds(context))
     }
 }

@@ -1,11 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  packageNames is the default event allowlist, narrowed or extended to selected payment
-  packages at runtime. During an active Focus session it is temporarily unrestricted so Detach
-  can read only each foreground package name and return unallowlisted launches to Focus. Only
-  Instagram, YouTube, and the Settings / uninstall guard screens have their content inspected.
-  Focus on Android 13 and newer temporarily enables window metadata to place the system
-  volume controls above its overlay. This flag is off outside Focus.
+  The event package list expands to include chosen payment apps and blocked apps, including
+  temporary Focus blocks. Only Instagram, YouTube and the Settings / uninstall guard screens
+  have their content inspected.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:packageNames="com.instagram.android,com.google.android.youtube,com.android.settings,com.google.android.packageinstaller,com.android.packageinstaller,com.samsung.android.packageinstaller,com.miui.packageinstaller,com.android.systemui,com.google.android.apps.nbu.paisa.user,com.phonepe.app,net.one97.paytm,in.org.npci.upiapp"

@@ -40,6 +40,17 @@ object Guard {
         "clear storage", "clear data", "clear cache", "deactivate",
     )
 
+    /** Only the service detail page. The Accessibility list can also contain a Detach row. */
+    fun isDetachAccessibilityPage(s: Snap): Boolean {
+        if (s.pkg != "com.android.settings") return false
+        if (s.anyVisible { it.label().trim().equals("Use Detach", ignoreCase = true) }) return true
+        val title = s.visible { it.label().trim() == NAME && it.r.bottom < s.h * 0.3 } ?: return false
+        return s.anyVisible {
+            (it.id == "switch_bar" || it.id == "switch_widget" || it.cls?.endsWith("Switch") == true) &&
+                it.r.top >= title.r.bottom && it.label().contains(NAME, ignoreCase = true)
+        }
+    }
+
     fun isProtectedScreen(s: Snap): Boolean {
         var mentionsDetach = false
         var danger = false
@@ -84,12 +95,15 @@ class GuardOverlay(
 ) {
     private val wm = service.getSystemService(WindowManager::class.java)
     private var view: View? = null
+    private var focusLockShown = false
 
     val isShowing get() = view != null
 
     /** Covers [win], the Settings/installer window (the whole screen unless split-screen). */
-    fun show(passwordSet: Boolean, biometric: Boolean, win: android.graphics.Rect, strict: Boolean = false) {
+    fun show(passwordSet: Boolean, biometric: Boolean, win: android.graphics.Rect, strict: Boolean = false, focusLocked: Boolean = false) {
         if (win.width() <= 0 || win.height() < 40) { hide(); return }
+        if (focusLockShown != focusLocked) hide()
+        focusLockShown = focusLocked
         view?.let { v ->
             (v.layoutParams as? WindowManager.LayoutParams)?.let { lp ->
                 if (lp.x != win.left || lp.y != win.top || lp.width != win.width() || lp.height != win.height()) {
@@ -117,7 +131,7 @@ class GuardOverlay(
             alpha = 1f
             if (Build.VERSION.SDK_INT >= 30) setFitInsetsTypes(0)
         }
-        val v = build(passwordSet, biometric, strict)
+        val v = build(passwordSet, biometric, strict, focusLocked)
         runCatching { wm.addView(v, lp) }.onSuccess { view = v }
     }
 
@@ -126,13 +140,13 @@ class GuardOverlay(
         view = null
     }
 
-    private fun build(passwordSet: Boolean, biometric: Boolean, strict: Boolean): View {
+    private fun build(passwordSet: Boolean, biometric: Boolean, strict: Boolean, focusLocked: Boolean): View {
         val ui = Ui(service)
         val content = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(ui.dp(28), ui.dp(32), ui.dp(28), ui.dp(32))
-            addView(ui.icon(R.drawable.ic_lock, 32, ui.accent))
+            addView(ui.illustration(R.drawable.overlay_guard, 224))
             addView(ui.text("Detach is protected", 24f, strong = true).apply {
                 gravity = Gravity.CENTER
                 isAccessibilityHeading = true
@@ -144,7 +158,12 @@ class GuardOverlay(
                 biometric -> "your fingerprint"
                 else -> "a 30-second wait"
             }
-            addView(ui.text(if (strict) "Detach settings are locked until your daily allowance resets." else "Turning Detach off, force-stopping, clearing or uninstalling it needs $confirmation.", 15f, ui.sub).apply {
+            val message = when {
+                focusLocked -> "You can change Detach’s Accessibility switch when Focus ends."
+                strict -> "Detach settings are locked until your daily allowance resets."
+                else -> "Turning Detach off, force-stopping, clearing or uninstalling it needs $confirmation."
+            }
+            addView(ui.text(message, 15f, ui.sub).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, 0, 0, ui.dp(24))
             })
@@ -155,9 +174,22 @@ class GuardOverlay(
                 passwordSet -> "Enter password"
                 else -> "Wait 30 seconds"
             }
-            if (!strict) addView(ui.quiet(unlockLabel) { if (view != null) onUnlock() })
+            if (!strict && !focusLocked) addView(ui.quiet(unlockLabel) { if (view != null) onUnlock() })
         }
-        return ScrollView(service).apply {
+        return object : ScrollView(service) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val height = MeasureSpec.getSize(heightMeasureSpec)
+                val width = MeasureSpec.getSize(widthMeasureSpec) - content.paddingLeft - content.paddingRight
+                val size = minOf(ui.dp(224), width, height / 2)
+                val art = content.getChildAt(0)
+                art.visibility = if (size >= ui.dp(112)) VISIBLE else GONE
+                if (art.visibility == VISIBLE) {
+                    art.layoutParams.width = size
+                    art.layoutParams.height = size * 246 / 320
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
             isFillViewport = true
             isClickable = true
             setBackgroundColor(ui.bg)

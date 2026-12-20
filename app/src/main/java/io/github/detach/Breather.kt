@@ -117,7 +117,6 @@ object Breather {
             approved.minutes != minutes || approved.features != features || minutes !in 1..BreatherBudget.MAX_MINUTES || features.isEmpty()
         ) return@synchronized false
         if (!BreatherBudget.charge(context, minutes)) return@synchronized false
-        runCatching { BreatherUsageHistory.finish() }
         val saved = runCatching {
             val elapsed = SystemClock.elapsedRealtime()
             val wall = System.currentTimeMillis()
@@ -140,9 +139,6 @@ object Breather {
         }
         storageFailed = false
         if (session(context) == null) return@synchronized false
-        if (Feature.YT_SHORTS in features) runCatching {
-            BreatherUsageHistory.start(context, saved.first, saved.second, minutes * MINUTE_MS)
-        }
         true
     }
 
@@ -199,7 +195,6 @@ object Breather {
     }
 
     private fun invalidate(context: Context) {
-        runCatching { BreatherUsageHistory.finish() }
         storageFailed = true
         runCatching { preferences(context).edit().clear().commit() }
     }

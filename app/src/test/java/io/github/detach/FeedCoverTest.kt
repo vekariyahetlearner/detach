@@ -53,6 +53,22 @@ class FeedCoverTest {
         assertEquals(bounds.height(), layout.height)
     }
 
+    @Test fun `focus countdown updates without replacing the blocking window`() {
+        val bounds = Rect(0, 0, 400, 800)
+        cover.show(bounds, scene = FeedCover.Scene.FOCUS_OWL, remainingMs = 91_000L)
+        val panel = view()
+        val content = panel.getChildAt(0) as LinearLayout
+        val remaining = content.getChildAt(3) as android.widget.TextView
+        assertEquals("Focus · 1:31 remaining", remaining.text.toString())
+        assertEquals(View.VISIBLE, remaining.visibility)
+        cover.updateRemaining(90_000L)
+        assertSame(panel, view())
+        assertEquals("Focus · 1:30 remaining", remaining.text.toString())
+        cover.show(bounds, scene = FeedCover.Scene.APP)
+        assertEquals(View.GONE, remaining.visibility)
+        assertEquals(4, FeedCover.focusScenes.map { it.artwork }.distinct().size)
+    }
+
     @Test fun `resizing and relabelling reuse one window without uncovering the app`() {
         cover.show(Rect(0, 200, 500, 1000), "Feed", backToTop = true)
         val original = view()
@@ -87,6 +103,46 @@ class FeedCoverTest {
         assertFalse(cover.isShowing)
         cover.show(Rect(500, 200, 499, 1000))
         assertFalse(cover.isShowing)
+    }
+
+    @Test fun `Instagram art gives way to controls in short windows and resets for other apps`() {
+        val full = Rect(0, 0, 400, 800)
+        cover.show(full, "Feed", backToTop = true, scene = FeedCover.Scene.INSTAGRAM)
+        val panel = view()
+        val content = panel.getChildAt(0) as LinearLayout
+        val button = panel.getChildAt(1) as Button
+        fun layout(height: Int) {
+            panel.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            panel.layout(0, 0, 400, height)
+        }
+        layout(800)
+        assertEquals(View.VISIBLE, content.getChildAt(0).visibility)
+        assertEquals(View.VISIBLE, content.getChildAt(1).visibility)
+        assertEquals(400, content.getChildAt(2).width)
+        cover.show(Rect(0, 0, 400, 140), "Explore", backToSearch = true, scene = FeedCover.Scene.INSTAGRAM)
+        layout(140)
+        assertEquals(View.GONE, content.getChildAt(0).visibility)
+        assertEquals(View.GONE, content.getChildAt(1).visibility)
+        assertTrue(button.bottom <= 140 && button.top >= 0)
+        button.performClick()
+        assertEquals(1, searchClicks)
+        cover.show(full, "Feed", scene = FeedCover.Scene.INSTAGRAM)
+        layout(800)
+        assertEquals(View.VISIBLE, content.getChildAt(0).visibility)
+        cover.show(full, "Feed")
+        layout(800)
+        assertSame(panel, view())
+        val art = content.getChildAt(0) as android.widget.ImageView
+        val heading = content.getChildAt(1) as android.widget.TextView
+        assertEquals(View.VISIBLE, art.visibility)
+        assertEquals("Bear with me.", heading.text.toString())
+        val bear = art.drawable
+        cover.show(full, "Feed", scene = FeedCover.Scene.SHORTS)
+        layout(800)
+        assertSame(panel, view())
+        assertEquals("Intermission.", heading.text.toString())
+        assertTrue(art.drawable != null && art.drawable !== bear)
     }
 
     @Test fun `click confirmation includes the current target identity and geometry`() {

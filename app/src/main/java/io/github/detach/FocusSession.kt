@@ -1,13 +1,14 @@
 package io.github.detach
 
 import android.content.Context
+import kotlin.random.Random
 
 /** Persisted, wall-clock based Focus session. It survives activity recreation and process death. */
 object FocusSession {
     private const val PREFS = "focus_session"
     private const val END = "end_wall"
-    private const val DURATION = "duration_ms"
     private const val LAST_DURATION = "last_duration_seconds"
+    private const val MASCOT = "mascot"
     const val MAX_PICKER_SECONDS = 24 * 60 * 60L - 1
     private const val DEFAULT_SECONDS = 25 * 60L
 
@@ -18,13 +19,12 @@ object FocusSession {
     fun startSeconds(context: Context, seconds: Long) {
         val duration = seconds.coerceIn(1L, 24L * 60 * 60) * 1_000L
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(END, System.currentTimeMillis() + duration).putLong(DURATION, duration)
+            .putLong(END, System.currentTimeMillis() + duration)
+            .putInt(MASCOT, Random.nextInt(FeedCover.focusScenes.size))
             .putLong(LAST_DURATION, (duration / 1_000L).coerceAtMost(MAX_PICKER_SECONDS)).apply()
     }
 
-    fun end(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(END).remove(DURATION).apply()
-
-    fun durationMs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(DURATION, 0L)
+    fun end(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(END).apply()
 
     fun lastDurationSeconds(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         .getLong(LAST_DURATION, DEFAULT_SECONDS).coerceIn(1L, MAX_PICKER_SECONDS)
@@ -37,6 +37,11 @@ object FocusSession {
     }
 
     fun active(context: Context) = remainingMs(context) > 0L
+
+    fun mascotArtwork(context: Context): Int = FeedCover.focusScenes[
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(MASCOT, 0)
+            .coerceIn(0, FeedCover.focusScenes.lastIndex)
+    ].artwork
 
     fun remainingLabel(milliseconds: Long) = "${remainingTime(milliseconds)} remaining"
 

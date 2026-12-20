@@ -8,7 +8,7 @@ Detach uses Android's **Accessibility** API, the same one screen readers use. An
 
 | Limit | Where | Effect |
 |---|---|---|
-| Event package filter | `accessibility_config.xml`, `Settings.eventPackages()` | Events are limited to the social apps, Settings/uninstall packages, System UI, and selected payment packages. Changing the payment selection updates the filter. No wildcard or unrestricted event subscription is used. |
+| Event package filter | `accessibility_config.xml`, `Settings.eventPackages()` | Events are limited to the social apps, Settings/uninstall packages, System UI, selected payment packages and blocked apps. Focus adds its selected packages only while the timer is active. No wildcard or unrestricted event subscription is used. |
 | Separate content allowlist | `Targets.READABLE`, `DetachService.evaluate()`, `Inspector` | Payment/System UI events are routed using package metadata before accessing their source or screen contents. Receiving an event never grants a package membership in the content allowlist. |
 | No `flagRetrieveInteractiveWindows` | `accessibility_config.xml` | Detach can't list or inspect other apps' windows. |
 | Covers clipped to the app's window | `DetachService.evaluate()` | A cover can never reach outside Instagram's own window, e.g. over another app in split-screen. |
@@ -16,7 +16,7 @@ Detach uses Android's **Accessibility** API, the same one screen readers use. An
 ### Why the Settings app?
 Only to show the **"Detach is protected"** panel when one of *Detach's own* pages opens there (its Accessibility page, App info, uninstall prompt). On every other Settings page Detach does nothing.
 
-During Focus on Android 13 or newer, Detach checks the system volume window’s title, package and touch bounds so the controls stay visible. These window details are used in memory only.
+Focus uses the foreground package name and window bounds to cover blocked apps. It locks the Accessibility switch on Detach’s own service page for the duration of the timer.
 
 ## What Detach does with what it sees
 
@@ -50,6 +50,9 @@ Detach stores **no** screen content, messages, usernames, history or screenshots
 aapt2 dump permissions Detach-<version>.apk
 # package: io.github.detach
 # uses-permission: name='android.permission.POST_NOTIFICATIONS'
+# uses-permission: name='android.permission.PACKAGE_USAGE_STATS'
+# uses-permission: name='android.permission.FOREGROUND_SERVICE'
+# uses-permission: name='android.permission.FOREGROUND_SERVICE_SPECIAL_USE'
 # uses-permission: name='android.permission.USE_BIOMETRIC'
 # uses-permission: name='android.permission.RECEIVE_BOOT_COMPLETED'
 # uses-permission: name='android.permission.WRITE_SECURE_SETTINGS'

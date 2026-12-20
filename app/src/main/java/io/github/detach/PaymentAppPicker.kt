@@ -60,10 +60,6 @@ object PaymentAppPicker {
         show(activity, Mode.FOCUS, onSaved)
     }
 
-    internal fun showDistractingApps(activity: Activity, onSaved: () -> Unit) {
-        show(activity, Mode.DISTRACTION, onSaved)
-    }
-
     private fun show(activity: Activity, mode: Mode, onSaved: () -> Unit) {
         if (!activity.isFinishing && !activity.isDestroyed) Session(activity, mode, onSaved).show()
     }
@@ -72,8 +68,7 @@ object PaymentAppPicker {
         PAYMENT("Auto-pause apps"),
         BLOCKED("Select apps to block"),
         PERMANENT("Add permanent blocks"),
-        FOCUS("Allowed during Focus"),
-        DISTRACTION("Choose distracting apps"),
+        FOCUS("Block during Focus"),
     }
 
     internal data class App(val info: ApplicationInfo, val name: String) {
@@ -144,14 +139,11 @@ object PaymentAppPicker {
             Mode.PAYMENT -> settings.paymentPackages
             Mode.BLOCKED -> settings.blockedPackages - lockedBlocks
             Mode.PERMANENT -> emptySet()
-            Mode.FOCUS -> settings.focusAllowedPackages
-            Mode.DISTRACTION -> ScreenTimePreferences(activity).distractingApps
+            Mode.FOCUS -> settings.focusBlockedPackages
         }.toMutableSet()
         private val focus = mode == Mode.FOCUS
-        private val distraction = mode == Mode.DISTRACTION
         private val tagPrefix = when {
             focus -> "focus-app"
-            distraction -> "distraction-app"
             permanent -> "permanent-app"
             else -> "payment-app"
         }
@@ -202,7 +194,7 @@ object PaymentAppPicker {
             override fun getCount() = visibleApps.size
             override fun getItem(position: Int) = visibleApps[position]
             override fun getItemId(position: Int) = position.toLong()
-            override fun areAllItemsEnabled() = !focus && lockedBlocks.isEmpty()
+            override fun areAllItemsEnabled() = lockedBlocks.isEmpty()
             override fun isEnabled(position: Int) = !isRequired(getItem(position).info.packageName)
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val app = getItem(position)
@@ -210,8 +202,7 @@ object PaymentAppPicker {
                 val packageName = app.info.packageName
                 val required = isRequired(packageName)
                 val detail = listOfNotNull(
-                    "Permanently blocked".takeIf { packageName in lockedBlocks }
-                        ?: "Always allowed".takeIf { required },
+                    "Permanently blocked".takeIf { packageName in lockedBlocks },
                     packageName.takeIf { permanent || app.searchName in duplicateNames },
                 ).joinToString(" · ")
                 row.bind(app.name, detail, packageName in selected || packageName in lockedBlocks, required, icons.get(packageName))
@@ -219,7 +210,7 @@ object PaymentAppPicker {
                 return row
             }
         }
-        private val clear = if (!focus && !distraction) null else ui.quiet(if (focus) "Clear optional" else "Clear all") {
+        private val clear = if (!focus) null else ui.quiet("Clear all") {
             selected.removeAll { !isRequired(it) }
             adapter.notifyDataSetChanged()
             updateSummary()
@@ -281,10 +272,6 @@ object PaymentAppPicker {
             .setView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(ui.dp(18), ui.dp(8), ui.dp(18), 0)
-                if (distraction) {
-                    addView(ui.note("Leave study, work, and other useful apps unchecked."))
-                    addView(ui.space(8))
-                }
                 addView(search)
                 if (clear == null) {
                     addView(summary)
@@ -333,9 +320,8 @@ object PaymentAppPicker {
                                 dialog.dismiss()
                                 return@setOnClickListener
                             }
-                            settings.focusAllowedPackages = selected
+                            settings.focusBlockedPackages = selected
                         }
-                        Mode.DISTRACTION -> ScreenTimePreferences(activity).distractingApps = selected
                         Mode.PERMANENT -> {
                             if (selected.isEmpty()) return@setOnClickListener
                             val review = onReview
@@ -381,7 +367,7 @@ object PaymentAppPicker {
             if (closed) return
             loaded = result.isSuccess
             apps = result.getOrDefault(emptyList())
-            if (focus || distraction) duplicateNames = apps.groupBy { it.searchName }.filterValues { it.size > 1 }.keys
+            if (focus) duplicateNames = apps.groupBy { it.searchName }.filterValues { it.size > 1 }.keys
             filter()
             updateSummary()
             if (!loaded) status.text = "Couldn’t load installed apps. Please try again."
@@ -391,7 +377,7 @@ object PaymentAppPicker {
         private fun filter() {
             val query = search.text.toString().trim().lowercase(Locale.ROOT)
             visibleApps = if (query.isEmpty()) apps else apps.filter {
-                query in it.searchName || (focus || distraction || permanent) && query in it.info.packageName.lowercase(Locale.ROOT)
+                query in it.searchName || (focus || permanent) && query in it.info.packageName.lowercase(Locale.ROOT)
             }
             if (loaded) status.text = if (query.isEmpty()) "No installed apps available" else "No matching apps"
             adapter.notifyDataSetChanged()
@@ -402,14 +388,6 @@ object PaymentAppPicker {
                 summary.text = if (loaded) "${selected.size} new · ${lockedBlocks.size} already blocked" else ""
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = loaded && selected.isNotEmpty()
             } else if (focus) {
-                val count = apps.count { it.info.packageName in selected }
-                summary.text = when {
-                    !loaded -> ""
-                    count == 1 -> "1 app allowed"
-                    else -> "$count apps allowed"
-                }
-                clear?.isEnabled = loaded && selected.any { !isRequired(it) }
-            } else if (distraction) {
                 val unavailable = selected.size - apps.count { it.info.packageName in selected }
                 summary.text = if (!loaded) "" else "${selected.size} selected" +
                     if (unavailable > 0) " · $unavailable unavailable" else ""
@@ -419,7 +397,7 @@ object PaymentAppPicker {
             }
         }
 
-        private fun isRequired(packageName: String) = packageName in lockedBlocks || focus && settings.focusRequired(packageName)
+        private fun isRequired(packageName: String) = packageName in lockedBlocks
 
         private fun requestIcon(app: App) {
             val packageName = app.info.packageName

@@ -1,6 +1,5 @@
 package io.github.detach
 
-import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
@@ -12,7 +11,7 @@ import android.widget.TextView
 import android.widget.Toast
 
 /** Brief hand-off screen used by the widget. The bank app is never started until Detach is off. */
-class PaymentLaunchActivity : Activity() {
+class PaymentLaunchActivity : ThemedActivity() {
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var startedAt = 0L
     private lateinit var progress: ProgressBar

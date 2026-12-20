@@ -44,11 +44,13 @@ class UiTest {
     private val context get() = RuntimeEnvironment.getApplication()
 
     @Before fun reset() {
-        for (name in listOf("settings", "lock", "pause", "breather", "breather_budget")) context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+        for (name in listOf("appearance", "settings", "lock", "pause", "breather", "breather_budget")) context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
         SystemSettings.Global.putInt(context.contentResolver, SystemSettings.Global.BOOT_COUNT, 9)
         SystemSettings.Global.putFloat(context.contentResolver, SystemSettings.Global.ANIMATOR_DURATION_SCALE, 0f)
         SystemSettings.Secure.putString(context.contentResolver, SystemSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES, "")
-        Shadow.extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java)).setCanAuthenticate(false)
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            Shadow.extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java)).setCanAuthenticate(false)
+        }
     }
 
     @Test fun `all three Instagram allowances remain independently editable`() {
@@ -389,7 +391,7 @@ class UiTest {
         val hero = ui.hero(content)
         hero.measure(View.MeasureSpec.makeMeasureSpec(ui.dp(340), View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(ui.dp(580), View.MeasureSpec.AT_MOST))
-        assertEquals(content.measuredHeight, hero.measuredHeight)
+        assertEquals(content.measuredHeight + hero.paddingTop + hero.paddingBottom, hero.measuredHeight)
         assertTrue(hero.measuredHeight in ui.dp(48)..ui.dp(100))
     }
 
@@ -429,6 +431,18 @@ class UiTest {
         activity.onBackPressed()
         assertTrue(disclosure(activity, "nav-sessions").isSelected)
         assertNotNull(button(activity, "Set Focus duration"))
+    }
+
+    @Test @Config(sdk = [28, 35]) fun `app theme selection persists and can return to system`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        navigate(controller.get(), "settings")
+        assertTrue(button(controller.get(), "System").isSelected)
+        for (label in listOf("Light", "Dark", "System")) {
+            button(controller.get(), label).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            controller.recreate()
+            assertTrue(button(controller.get(), label).isSelected)
+        }
     }
 
     @Test fun `enabled accessibility without a connected service never claims active protection`() {

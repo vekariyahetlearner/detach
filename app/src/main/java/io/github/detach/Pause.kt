@@ -364,6 +364,7 @@ object Pause {
  */
 class PauseReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) LegacyCleanup.run(context)
         when (intent.action) {
             Pause.ACTION_REMIND -> Pause.onTimer(context)
             Intent.ACTION_BOOT_COMPLETED,

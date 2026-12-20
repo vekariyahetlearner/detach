@@ -18,6 +18,39 @@ object StatusNotifications {
         val app = context.applicationContext
         val manager = app.getSystemService(NotificationManager::class.java)
         manager.cancel(LEGACY_REMINDER_ID)
+        val focusLeft = FocusSession.remainingMs(app)
+        if (focusLeft > 0L) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Protection status", NotificationManager.IMPORTANCE_LOW).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                    lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+                },
+            )
+            val notification = Notification.Builder(app, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setLargeIcon(Icon.createWithResource(app, FocusSession.mascotArtwork(app)))
+                .setColor(app.getColor(R.color.accent))
+                .setContentTitle("Focus with Detach")
+                .setContentText("Stay with your focus · selected apps are resting")
+                .setWhen(System.currentTimeMillis() + focusLeft)
+                .setShowWhen(true)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(true)
+                .setLocalOnly(true)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(Notification.CATEGORY_STATUS)
+                .build()
+            try {
+                manager.notify(Pause.NOTIFICATION_ID, notification)
+            } catch (_: SecurityException) {
+                manager.cancel(Pause.NOTIFICATION_ID)
+            }
+            return
+        }
         val paused = Pause.isPending(app)
         val expired = paused && Pause.isExpired(app)
         val breather = if (paused) 0L else Breather.remainingMs(app)

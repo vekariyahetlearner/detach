@@ -7,8 +7,6 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.graphics.drawable.ClipDrawable
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -54,9 +52,18 @@ class Ui(private val context: Context) {
     val disabledSurface = context.getColor(R.color.disabled_surface)
     val controlOutline = context.getColor(R.color.control_outline)
     val caution = context.getColor(R.color.caution)
-    val regular: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-    val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    private val displayFace = Typeface.create(regular, 650, false)
+    val yellow = context.getColor(R.color.sunshine)
+    val mint = context.getColor(R.color.mint)
+    val peach = context.getColor(R.color.peach)
+    val sky = context.getColor(R.color.sky)
+    val coral = context.getColor(R.color.coral)
+    private val shadow = context.getColor(R.color.shadow)
+    private fun face(weight: Int): Typeface = Typeface.Builder(context.assets, "figtree.ttf")
+        .setFontVariationSettings("'wght' $weight").setWeight(weight).build()
+        ?: Typeface.create(Typeface.DEFAULT, weight, false)
+    val regular = face(450)
+    val medium = face(650)
+    private val displayFace = face(750)
 
     fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
@@ -70,15 +77,16 @@ class Ui(private val context: Context) {
         textSize = size
         setTextColor(colors(color))
         typeface = if (strong) medium else regular
+        letterSpacing = 0f
         includeFontPadding = true
-        setLineSpacing(dp(3).toFloat(), 1f)
+        setLineSpacing(dp(2).toFloat(), 1f)
     }
 
     fun note(label: CharSequence) = text(label, 14f, sub)
 
     fun display(label: CharSequence, size: Float = 35f, color: Int = fg) = text(label, size, color, true).apply {
         typeface = displayFace
-        letterSpacing = -0.034f
+        letterSpacing = -0.012f
         includeFontPadding = false
     }
 
@@ -91,50 +99,34 @@ class Ui(private val context: Context) {
     fun shape(fill: Int = surface, stroke: Int? = null, radius: Int = 10) = GradientDrawable().apply {
         setColor(fill)
         cornerRadius = dp(radius).toFloat()
-        if (stroke != null) setStroke(dp(1), stroke)
+        if (stroke != null) setStroke(dp(2), stroke)
     }
 
     fun ripple(fill: Int = Color.TRANSPARENT, stroke: Int? = null, highlight: Int = context.getColor(R.color.press), radius: Int = 14) = RippleDrawable(
         ColorStateList.valueOf(highlight), shape(fill, stroke, radius), shape(Color.WHITE, radius = radius),
     )
 
+    // Both layers fit inside the view so scrolling and clipping preserve the hard shadow.
+    fun raised(fill: Int, radius: Int = 20, depth: Int = 5, outline: Int = line) =
+        LayerDrawable(arrayOf(shape(shadow, radius = radius), shape(fill, outline, radius))).apply {
+            paddingMode = LayerDrawable.PADDING_MODE_STACK
+            setLayerInset(0, dp(depth), dp(depth), 0, 0)
+            setLayerInset(1, 0, 0, dp(depth), dp(depth))
+        }
+
     fun card(padding: Int = 16, fill: Int = surface) = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        background = shape(fill, line, 22)
-        setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
+        background = raised(fill)
+        setPadding(dp(padding), dp(padding), dp(padding + 5), dp(padding + 5))
     }
 
-    fun hero(content: View): View = FrameLayout(context).apply {
-        background = object : GradientDrawable(Orientation.TR_BL, intArrayOf(accentSurface, surface)) {
-            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = accent
-                style = Paint.Style.STROKE
-                strokeWidth = dp(1).toFloat()
-            }
-
-            init {
-                cornerRadius = dp(26).toFloat()
-                setStroke(dp(1), line)
-            }
-
-            override fun draw(canvas: Canvas) {
-                super.draw(canvas)
-                val center = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) bounds.left + dp(24) else bounds.right - dp(24)
-                for (ring in 0..5) {
-                    paint.alpha = 26 - ring * 3
-                    canvas.drawCircle(center.toFloat(), (bounds.top + dp(13)).toFloat(), dp(28 + ring * 17).toFloat(), paint)
-                }
-            }
-        }
-        clipToOutline = true
-        addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-    }
+    fun hero(content: View): View = card(0, mint).apply { addView(content) }
 
     fun badge(resource: Int, size: Int = 42, tint: Int = accent, fill: Int = accentSurface) = FrameLayout(context).apply {
         layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
         background = shape(fill, radius = 14)
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        val glyph = dp(if (size <= 36) 18 else 22)
+        val glyph = dp(if (size <= 36) 19 else 24)
         addView(icon(resource, tint = tint), FrameLayout.LayoutParams(glyph, glyph, Gravity.CENTER))
     }
 
@@ -142,21 +134,22 @@ class Ui(private val context: Context) {
         isIndeterminate = false
         max = 1000
         progressDrawable = LayerDrawable(arrayOf(
-            shape(line, radius = 4),
-            ClipDrawable(shape(accent, radius = 4), Gravity.START, ClipDrawable.HORIZONTAL),
+            shape(surface, line, 8),
+            ClipDrawable(shape(coral, line, 8), Gravity.START, ClipDrawable.HORIZONTAL),
         )).apply {
             setId(0, android.R.id.background)
             setId(1, android.R.id.progress)
         }
-        minimumHeight = dp(5)
+        minimumHeight = dp(14)
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(14))
     }
 
     private fun button(label: String, action: () -> Unit) = Button(context, null, android.R.attr.borderlessButtonStyle).apply {
         text = label
         textSize = 14f
         typeface = medium
+        letterSpacing = 0f
         isAllCaps = false
         isSingleLine = false
         includeFontPadding = true
@@ -165,7 +158,7 @@ class Ui(private val context: Context) {
         minimumHeight = dp(48)
         minWidth = dp(48)
         minimumWidth = dp(48)
-        setPadding(dp(16), dp(8), dp(16), dp(8))
+        setPadding(dp(14), dp(8), dp(14), dp(8))
         stateListAnimator = null
         backgroundTintList = null
         setOnClickListener { action() }
@@ -184,15 +177,15 @@ class Ui(private val context: Context) {
      */
     private fun asPrimary(button: Button) = button.apply {
         resetChrome(this)
-        setTextColor(colors(onAccent))
-        background = buttonBackground(accent, disabledFill = disabledSurface, focusStroke = onAccent,
+        setTextColor(colors(fg))
+        background = buttonBackground(yellow, line, disabledFill = disabledSurface, focusStroke = coral,
             highlight = context.getColor(R.color.primary_press))
     }
 
     private fun asSecondary(button: Button) = button.apply {
         resetChrome(this)
         setTextColor(colors(fg))
-        background = buttonBackground(stroke = controlOutline)
+        background = buttonBackground(surface, line, focusStroke = coral)
     }
 
     private fun asQuiet(button: Button) = button.apply {
@@ -207,6 +200,7 @@ class Ui(private val context: Context) {
         elevation = 0f
         translationZ = 0f
         typeface = medium
+        letterSpacing = 0f
         isAllCaps = false
     }
 
@@ -218,8 +212,10 @@ class Ui(private val context: Context) {
         highlight: Int = context.getColor(R.color.press),
     ) = StateListDrawable().apply {
         addState(intArrayOf(-android.R.attr.state_enabled), shape(disabledFill, stroke, 14))
-        addState(intArrayOf(android.R.attr.state_focused), ripple(fill, focusStroke, highlight))
-        addState(intArrayOf(), ripple(fill, stroke, highlight))
+        fun feedback(border: Int?) = if (stroke == null) ripple(fill, border, highlight)
+            else RippleDrawable(ColorStateList.valueOf(highlight), raised(fill, 13, 4, border ?: line), null)
+        addState(intArrayOf(android.R.attr.state_focused), feedback(focusStroke))
+        addState(intArrayOf(), feedback(stroke))
     }
 
     fun toggle(checked: Boolean, label: String) = Switch(context).apply {
@@ -241,6 +237,13 @@ class Ui(private val context: Context) {
             intArrayOf(-android.R.attr.state_enabled), checkedState, intArrayOf())
         trackTintList = ColorStateList(states, intArrayOf(context.getColor(R.color.disabled_checked_track), disabledSurface, accent, controlOutline))
         thumbTintList = ColorStateList(states, intArrayOf(context.getColor(R.color.disabled_checked_thumb), disabledInk, onAccent, bg))
+    }
+
+    fun illustration(resource: Int, width: Int) = ImageView(context).apply {
+        setImageResource(resource)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        layoutParams = LinearLayout.LayoutParams(dp(width), dp(width * 246 / 320))
     }
 
     fun icon(resource: Int, size: Int = 24, tint: Int = fg) = ImageView(context).apply {

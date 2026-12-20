@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Detach mark: a letter D whose stem has come away from its bowl. -->
+<!-- A broken orbit: the interrupted loop is the deliberate pause from a feed. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M35,34 H43 V74 H35 Z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M51,34 A20,20 0 0 1 51,74 Z" />
+    <path android:fillColor="@android:color/transparent"
+        android:strokeColor="#9EF0CE" android:strokeWidth="9"
+        android:strokeLineCap="round"
+        android:pathData="M72,35 C65,29 58,27 51,28 C37,29 27,40 27,54 C27,69 39,81 54,81 C63,81 70,77 75,70" />
+    <path android:fillColor="#FFD33B"
+        android:pathData="M74,43 L78,50 L85,54 L78,58 L74,65 L70,58 L63,54 L70,50 Z" />
+    <path android:fillColor="#FF5E39"
+        android:pathData="M45,48 L53,48 L53,60 L45,60 Z M57,48 L63,48 L63,60 L57,60 Z" />
 </vector>

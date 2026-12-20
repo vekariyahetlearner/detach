@@ -90,6 +90,59 @@ class DetachServiceTest {
         DetachService::class.java.getDeclaredMethod("evaluate").apply { isAccessible = true }.invoke(service)
     }
 
+    @Test fun `Focus covers only selected foreground apps and releases on timer expiry without another event`() {
+        val settings = Settings(service)
+        settings.focusBlockedPackages = setOf("example.game")
+        FocusSession.startSeconds(service, 2)
+        DetachService::class.java.getDeclaredMethod("updateEventFilter").apply { isAccessible = true }.invoke(service)
+        foreground(Screen("example.game"))
+        event("example.game")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(cover.isShowing)
+        foreground(Screen("example.reader"))
+        event("example.reader")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(cover.isShowing)
+        foreground(Screen("example.game"))
+        event("example.game")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(cover.isShowing)
+        service.getSharedPreferences("focus_session", Context.MODE_PRIVATE).edit().putLong("end_wall", 1L).commit()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1100))
+        assertFalse(cover.isShowing)
+    }
+
+    @Test fun `Focus keeps normal rules and suppresses payment pauses without covering unselected apps`() {
+        val settings = Settings(service)
+        settings.focusBlockedPackages = setOf(Targets.INSTAGRAM)
+        FocusSession.start(service, 1)
+        foreground(Screen("com.phonepe.app"))
+        event("com.phonepe.app")
+        evaluate()
+        assertFalse(ForegroundServiceShadow.disabled)
+        assertFalse(value("coverOn") as Boolean)
+        foreground(instagram().igDmThread())
+        evaluate()
+        assertTrue(value("coverOn") as Boolean)
+        foreground(Screen(Targets.YOUTUBE).node(id = "shorts_player_container"))
+        evaluate()
+        assertTrue(value("pending") is Action.Back)
+    }
+
+    @Test fun `Focus protects only the Detach accessibility switch even with an earlier unlock`() {
+        FocusSession.start(service, 1)
+        Guard.grant()
+        foreground(Screen("com.android.settings").node(text = "Accessibility").node(text = "Detach"))
+        evaluate()
+        assertFalse(value("guardOn") as Boolean)
+        foreground(Screen("com.android.settings").node(text = "Use Detach"))
+        evaluate()
+        assertTrue(value("guardOn") as Boolean)
+        foreground(Screen("com.android.settings").node(text = "Use TalkBack"))
+        evaluate()
+        assertFalse(value("guardOn") as Boolean)
+    }
+
     @Test fun `a saved blocked package is covered when it appears again`() {
         val packageName = "example.reinstall"
         Settings(service).blockedPackages = setOf(packageName)

@@ -97,6 +97,17 @@ class GuardOverlayTest {
         assertEquals(1, backs)
     }
 
+    @Test fun `Focus leaves only Back on the service switch page and restores normal controls afterward`() {
+        val bounds = Rect(0, 0, 500, 900)
+        overlay.show(true, false, bounds, focusLocked = true)
+        val back = descendants(view()).filterIsInstance<Button>().single()
+        assertEquals("Go back", back.text)
+        back.performClick()
+        assertEquals(1, backs)
+        overlay.show(true, false, bounds)
+        assertTrue(descendants(view()).filterIsInstance<Button>().any { it.text == "Enter password" })
+    }
+
     @Test fun `small windows can scroll instead of clipping confirmation controls`() {
         overlay.show(false, false, Rect(0, 0, 300, 120))
         val panel = view()

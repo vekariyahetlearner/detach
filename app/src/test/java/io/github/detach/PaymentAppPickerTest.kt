@@ -154,7 +154,7 @@ class PaymentAppPickerTest {
         install("example.readerpro", "Reader")
         install("example.hidden", "Hidden", launchable = false)
         install("com.android.settings", "Settings")
-        Settings(context).focusAllowedPackages = setOf("example.hidden")
+        Settings(context).focusBlockedPackages = setOf("example.hidden")
         FocusAppPicker.show(activity()) {}
         val dialog = loadedDialog("focus-app")
         val list = dialog.window!!.decorView.findViewWithTag<ListView>("focus-app-list")
@@ -163,44 +163,32 @@ class PaymentAppPickerTest {
         click(list, 0)
         click(list, 1)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-        assertTrue(Settings(context).focusAllowedPackages.containsAll(listOf("example.reader", "example.readerpro", "example.hidden")))
-        assertEquals(listOf("example.reader", "example.readerpro"),
-            FocusAppPicker.allowedApps(context).map { it.info.packageName })
+        assertTrue(Settings(context).focusBlockedPackages.containsAll(listOf("example.reader", "example.readerpro", "example.hidden")))
     }
 
-    @Test fun `Focus shows essentials as locked and clears only optional packages`() {
+    @Test fun `Focus can block WhatsApp and clear all choices`() {
         install("com.whatsapp", "WhatsApp")
         install("example.reader", "Reader")
-        Settings(context).focusAllowedPackages = setOf("example.reader")
+        Settings(context).focusBlockedPackages = setOf("example.reader")
         FocusAppPicker.show(activity()) {}
         val dialog = loadedDialog("focus-app")
         val list = dialog.window!!.decorView.findViewWithTag<ListView>("focus-app-list")
-        val essential = row(list, 1)
-        assertEquals("WhatsApp, Always allowed", essential.contentDescription)
-        assertTrue((essential as Checkable).isChecked)
-        assertFalse(list.adapter.isEnabled(1))
-        assertFalse(essential.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
-        descendants(dialog.window!!.decorView).filterIsInstance<TextView>()
-            .single { it.text == "Clear optional" }.performClick()
-        assertFalse((row(list, 0) as Checkable).isChecked)
+        assertTrue(list.adapter.isEnabled(1))
+        click(list, 1)
         assertTrue((row(list, 1) as Checkable).isChecked)
+        descendants(dialog.window!!.decorView).filterIsInstance<TextView>()
+            .single { it.text == "Clear all" }.performClick()
+        assertFalse((row(list, 0) as Checkable).isChecked)
+        assertFalse((row(list, 1) as Checkable).isChecked)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-        assertTrue("com.whatsapp" in Settings(context).focusAllowedPackages)
-        assertFalse("example.reader" in Settings(context).focusAllowedPackages)
+        assertTrue(Settings(context).focusBlockedPackages.isEmpty())
     }
 
-    @Test fun `Focus collapses same-label essential variants without losing a separate app or its permissions`() {
-        install("com.android.dialer", "Phone")
-        install("com.google.android.dialer", "Phone")
-        install("example.calls", "Phone")
-        Settings(context).focusAllowedPackages = setOf("example.calls")
-        val allowed = Settings(context).focusAllowedPackages
-        val displayed = FocusAppPicker.allowedApps(context)
-        assertTrue(allowed.containsAll(listOf("com.android.dialer", "com.google.android.dialer", "example.calls")))
-        assertEquals(2, displayed.size)
-        assertTrue(displayed.any { it.info.packageName == "example.calls" })
-        assertEquals(displayed.map { it.info.packageName },
-            FocusAppPicker.pickableApps(context, allowed).map { it.info.packageName })
+    @Test fun `Focus picker never opens during a session`() {
+        FocusSession.start(context, 1)
+        val before = ShadowAlertDialog.getLatestAlertDialog()
+        FocusAppPicker.show(activity()) {}
+        assertEquals(before, ShadowAlertDialog.getLatestAlertDialog())
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -429,7 +417,7 @@ class PaymentAppPickerTest {
         val row = row(list(dialog), 0)
         val label = descendants(row).filterIsInstance<TextView>().first { it.text == "Actual Bank" }
         assertEquals(activity.getColor(R.color.ink), label.currentTextColor)
-        assertEquals(activity.getColor(R.color.on_accent), dialog.getButton(AlertDialog.BUTTON_POSITIVE).currentTextColor)
+        assertEquals(activity.getColor(R.color.ink), dialog.getButton(AlertDialog.BUTTON_POSITIVE).currentTextColor)
         assertEquals(activity.getColor(R.color.accent), dialog.getButton(AlertDialog.BUTTON_NEGATIVE).currentTextColor)
         assertNull(descendants(row).filterIsInstance<ImageView>().single().imageTintList)
         dialog.dismiss()

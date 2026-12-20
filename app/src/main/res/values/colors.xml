@@ -1,24 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_background">#163C30</color>
-    <color name="window">#F6F8F4</color>
-    <color name="ink">#182C27</color>
-    <color name="secondary_ink">#536660</color>
-    <color name="rule">#D7DFDA</color>
+    <color name="ic_background">#24202C</color>
+    <color name="window">#FFF5DF</color>
+    <color name="ink">#151314</color>
+    <color name="secondary_ink">#494039</color>
+    <color name="rule">#171516</color>
     <color name="surface">#FFFFFF</color>
-    <color name="accent">#17573C</color>
+    <color name="accent">#191619</color>
     <color name="on_accent">#FFFFFF</color>
-    <color name="accent_surface">#E2F5E7</color>
-    <color name="field_surface">#EFF3EF</color>
-    <color name="disabled_ink">#52665C</color>
-    <color name="disabled_surface">#DDE7E0</color>
-    <color name="control_outline">#5F776E</color>
-    <color name="disabled_checked_track">#628375</color>
-    <color name="disabled_checked_thumb">#FBFFFA</color>
+    <color name="accent_surface">#A3F0D0</color>
+    <color name="field_surface">#FFF5DF</color>
+    <color name="disabled_ink">#544E47</color>
+    <color name="disabled_surface">#E9E3D9</color>
+    <color name="control_outline">#4A413E</color>
+    <color name="disabled_checked_track">#716962</color>
+    <color name="disabled_checked_thumb">#FFFFFF</color>
     <color name="primary_press">#29FFFFFF</color>
     <color name="error">#A93030</color>
     <color name="caution">#855510</color>
-    <color name="press">#1F226348</color>
-    <color name="widget_surface">#F4F7F2</color>
+    <color name="press">#22151112</color>
+    <color name="widget_surface">#FFF5DF</color>
     <color name="widget_press">#17226348</color>
+    <color name="sunshine">#FFD33B</color>
+    <color name="mint">#9EF0CE</color>
+    <color name="peach">#FFCFBE</color>
+    <color name="sky">#79D3FF</color>
+    <color name="coral">#FF5E39</color>
+    <color name="shadow">#151314</color>
 </resources>

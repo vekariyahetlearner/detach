@@ -110,7 +110,7 @@ class ThemeCompatibilityTest {
         for (theme in themes()) {
             val ui = Ui(theme)
             val primary = ui.primary("Continue") { }
-            assertEquals(ui.onAccent, primary.currentTextColor)
+            assertEquals(ui.fg, primary.currentTextColor)
             primary.isEnabled = false
             assertEquals(ui.disabledInk, primary.currentTextColor)
             assertEquals(1f, primary.alpha, 0f)
@@ -128,7 +128,7 @@ class ThemeCompatibilityTest {
                 assertTrue(button.minimumHeight >= ui.dp(48))
             }
             primary.isEnabled = true
-            assertEquals(ui.onAccent, primary.currentTextColor)
+            assertEquals(ui.fg, primary.currentTextColor)
         }
     }
 
@@ -139,10 +139,10 @@ class ThemeCompatibilityTest {
             button.isPressed = true
             val ripple = button.background.current as RippleDrawable
             val highlight = ReflectionHelpers.getField<ColorStateList>(ripple.constantState, "mColor").defaultColor
-            val pressedFill = composite(highlight, ui.accent)
-            assertNotEquals(ui.accent, pressedFill)
+            val pressedFill = composite(highlight, ui.yellow)
+            assertNotEquals(ui.yellow, pressedFill)
             assertTrue(Color.alpha(highlight) > 0)
-            assertContrast(ui.onAccent, pressedFill, 4.5)
+            assertContrast(ui.fg, pressedFill, 4.5)
             button.isPressed = false
             button.isFocusableInTouchMode = true
             button.requestFocus()
@@ -292,7 +292,7 @@ class ThemeCompatibilityTest {
         controller.recreate()
         val night = controller.get()
         assertNotEquals(day, night.action.currentTextColor)
-        assertEquals(night.getColor(R.color.on_accent), night.action.currentTextColor)
+        assertEquals(night.getColor(R.color.ink), night.action.currentTextColor)
         assertEquals(night.getColor(R.color.accent), night.toggle.trackTintList!!.getColorForState(night.toggle.drawableState, 0))
         RuntimeEnvironment.setQualifiers("+notnight")
         controller.recreate()
@@ -351,10 +351,10 @@ class ThemeCompatibilityTest {
         dialog.show()
         ui.style(dialog)
         val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-        assertEquals(ui.onAccent, positive.currentTextColor)
+        assertEquals(ui.fg, positive.currentTextColor)
         assertNull(positive.backgroundTintList)
         assertNotNull(positive.background)
-        assertContrast(ui.onAccent, ui.accent, 4.5)
+        assertContrast(ui.fg, ui.yellow, 4.5)
         for (quiet in listOf(dialog.getButton(AlertDialog.BUTTON_NEGATIVE), dialog.getButton(AlertDialog.BUTTON_NEUTRAL))) {
             assertEquals(ui.accent, quiet.currentTextColor)
             assertNull(quiet.backgroundTintList)

@@ -1,6 +1,5 @@
 package io.github.detach
 
-import android.app.Activity
 import android.content.Context
 import android.os.Bundle
 import android.os.CountDownTimer
@@ -19,7 +18,7 @@ import android.widget.TextView
  *  - Neither: a 30-second wait.
  * On success, Detach's system pages are open for 2 minutes.
  */
-class UnlockActivity : Activity() {
+class UnlockActivity : ThemedActivity() {
 
     private var timer: CountDownTimer? = null
     private var biometric = false

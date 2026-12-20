@@ -52,7 +52,8 @@ class Settings(context: Context) {
             .getOrDefault(emptySet()).orEmpty().filterTo(mutableSetOf(), ::canPermanentlyBlock)
 
     val enforcedBlockedPackages: Set<String>
-        get() = blockedPackages + permanentlyBlockedPackages
+        get() = blockedPackages + permanentlyBlockedPackages +
+            if (FocusSession.active(app)) focusBlockedPackages else emptySet()
 
     internal fun canPermanentlyBlock(packageName: String) =
         validBlockedPackage(packageName) && packageName !in Targets.GUARDED
@@ -62,22 +63,16 @@ class Settings(context: Context) {
         p.edit().putStringSet("permanently_blocked_packages", permanentlyBlockedPackages + packages).commit()
     }
 
-    /** Apps that remain reachable from the Focus home. These are deliberately useful defaults. */
-    var focusAllowedPackages: Set<String>
-        get() = runCatching { p.getStringSet("focus_allowed_packages", FOCUS_DEFAULTS) }
-            .getOrDefault(FOCUS_DEFAULTS).orEmpty().filterTo(mutableSetOf(), ::canAllowInFocus) + FOCUS_ESSENTIALS.keys
+    // Old focus_allowed_packages entries have the opposite meaning and must never become blocks.
+    var focusBlockedPackages: Set<String>
+        get() = p.getStringSet("focus_blocked_packages", emptySet()).orEmpty().filterTo(mutableSetOf(), ::canBlockInFocus)
         set(value) {
-            p.edit().putStringSet("focus_allowed_packages", value.filterTo(mutableSetOf(), ::canAllowInFocus)).apply()
+            if (!FocusSession.active(app)) {
+                p.edit().putStringSet("focus_blocked_packages", value.filterTo(mutableSetOf(), ::canBlockInFocus)).apply()
+            }
         }
 
-    fun focusRequired(packageName: String) = packageName in FOCUS_ESSENTIALS
-
-    internal fun focusEssential(packageName: String) = FOCUS_ESSENTIALS[packageName]
-
-    internal enum class FocusEssential { PHONE, CONTACTS, WHATSAPP }
-
-    internal fun canAllowInFocus(value: String) = value.length <= 255 && value.matches(PACKAGE_NAME) &&
-        value != app.packageName && value !in Targets.SYSTEM_UI && value !in Targets.GUARDED
+    internal fun canBlockInFocus(pkg: String) = validBlockedPackage(pkg) && pkg !in Targets.GUARDED
 
     private fun validBlockedPackage(value: String) = value.length <= 255 && value.matches(PACKAGE_NAME) &&
         value != app.packageName && value !in Targets.SYSTEM_UI
@@ -104,15 +99,6 @@ class Settings(context: Context) {
 
     private companion object {
         val permanentBlockLock = Any()
-        /** Common Android variants of the required apps; unavailable entries aren't shown. */
-        val FOCUS_ESSENTIALS = mapOf(
-            "com.google.android.dialer" to FocusEssential.PHONE,
-            "com.android.dialer" to FocusEssential.PHONE,
-            "com.google.android.contacts" to FocusEssential.CONTACTS,
-            "com.android.contacts" to FocusEssential.CONTACTS,
-            "com.whatsapp" to FocusEssential.WHATSAPP,
-        )
-        val FOCUS_DEFAULTS = FOCUS_ESSENTIALS.keys + "com.google.android.apps.docs"
         val PACKAGE_NAME = Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+")
     }
 }

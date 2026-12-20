@@ -30,6 +30,7 @@ class StatusNotificationsTest {
 
     @Before fun setup() {
         context.getSharedPreferences("pause", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("focus_session", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().clear().commit()
         manager.cancelAll()
         setRunning(false)
@@ -49,6 +50,26 @@ class StatusNotificationsTest {
     }
 
     private fun status(): Notification = notifications.getNotification(Pause.NOTIFICATION_ID).also { assertNotNull(it) }
+
+    @Test fun `focus countdown is ongoing and cannot open Detach or accessibility`() {
+        setRunning(true)
+        Settings(context).pauseNotification = false
+        FocusSession.startSeconds(context, 90)
+        StatusNotifications.refresh(context)
+
+        val focus = status()
+        assertEquals("Focus with Detach", focus.extras.getString(Notification.EXTRA_TITLE))
+        assertNull(focus.contentIntent)
+        assertTrue(focus.actions.isNullOrEmpty())
+        assertTrue(focus.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        assertTrue(focus.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+        assertTrue(focus.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
+        assertNotNull(focus.getLargeIcon())
+
+        FocusSession.end(context)
+        StatusNotifications.refresh(context)
+        assertNull(notifications.getNotification(Pause.NOTIFICATION_ID))
+    }
 
     @Test fun `running status opens Detach with a separate authenticated payment pause action`() {
         setRunning(true)
