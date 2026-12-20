@@ -7,7 +7,7 @@ import android.telecom.TelecomManager
 
 object FocusAppPicker {
     fun show(activity: Activity, saved: () -> Unit) {
-        if (!FocusSession.active(activity)) PaymentAppPicker.showFocusApps(activity, saved)
+        PaymentAppPicker.showFocusApps(activity, saved)
     }
 
     @Suppress("DEPRECATION")
@@ -19,7 +19,7 @@ object FocusAppPicker {
         val dialer = context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
         return PaymentAppPicker.loadApps(manager, context.packageName, saved, blocking = true).filter {
             val pkg = it.info.packageName
-            settings.canBlockInFocus(pkg) && pkg !in launchers && pkg != dialer &&
+            settings.canBlockInFocus(pkg) && pkg !in settings.permanentlyBlockedPackages && pkg !in launchers && pkg != dialer &&
                 (manager.getLaunchIntentForPackage(pkg) != null || manager.getLeanbackLaunchIntentForPackage(pkg) != null)
         }
     }

@@ -43,6 +43,27 @@ import java.time.Duration
 class UiTest {
     private val context get() = RuntimeEnvironment.getApplication()
 
+    @Test fun `permanent block names stay out of Limits and Focus summaries`() {
+        val settings = Settings(context)
+        settings.addPermanentBlocks(setOf("example.privateapp"))
+        settings.focusBlockedPackages = setOf("example.privateapp")
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        navigate(activity, "limits")
+        val text = views(activity).filterIsInstance<TextView>().joinToString(" ") { it.text.toString() }
+        assertFalse(text.contains("example.privateapp"))
+        assertTrue(text.contains("1 app permanently blocked"))
+        navigate(activity, "sessions")
+        assertFalse(views(activity).filterIsInstance<TextView>().any { it.text.contains("example.privateapp") })
+    }
+
+    @Test fun `Focus keeps Accessibility setup out of the app while Detach stays open`() {
+        FocusSession.start(context, 1)
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        assertFalse(activity.isFinishing)
+        navigate(activity, "settings")
+        assertFalse(views(activity).filterIsInstance<TextView>().any { it.text == "Open Accessibility" })
+    }
+
     @Before fun reset() {
         for (name in listOf("appearance", "settings", "lock", "pause", "breather", "breather_budget")) context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
         SystemSettings.Global.putInt(context.contentResolver, SystemSettings.Global.BOOT_COUNT, 9)

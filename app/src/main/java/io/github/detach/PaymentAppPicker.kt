@@ -134,7 +134,7 @@ object PaymentAppPicker {
         private val ui = Ui(activity)
         private val settings = Settings(activity)
         private val permanent = mode == Mode.PERMANENT
-        private val lockedBlocks = if (permanent || mode == Mode.BLOCKED) settings.permanentlyBlockedPackages else emptySet()
+        private val lockedBlocks = settings.permanentlyBlockedPackages
         private val selected = when (mode) {
             Mode.PAYMENT -> settings.paymentPackages
             Mode.BLOCKED -> settings.blockedPackages - lockedBlocks
@@ -194,7 +194,7 @@ object PaymentAppPicker {
             override fun getCount() = visibleApps.size
             override fun getItem(position: Int) = visibleApps[position]
             override fun getItemId(position: Int) = position.toLong()
-            override fun areAllItemsEnabled() = lockedBlocks.isEmpty()
+            override fun areAllItemsEnabled() = !focus || !FocusSession.active(activity)
             override fun isEnabled(position: Int) = !isRequired(getItem(position).info.packageName)
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val app = getItem(position)
@@ -210,7 +210,7 @@ object PaymentAppPicker {
                 return row
             }
         }
-        private val clear = if (!focus) null else ui.quiet("Clear all") {
+        private val clear = if (!focus || FocusSession.active(activity)) null else ui.quiet("Clear all") {
             selected.removeAll { !isRequired(it) }
             adapter.notifyDataSetChanged()
             updateSummary()
@@ -224,6 +224,7 @@ object PaymentAppPicker {
                 val packageName = visibleApps[position].info.packageName
                 if (isRequired(packageName)) return@setOnItemClickListener
                 if (!selected.add(packageName)) selected.remove(packageName)
+                this@Session.adapter.notifyDataSetChanged()
                 if (mode == Mode.BLOCKED && packageName !in selected && packageName in settings.blockedPackages &&
                     BreatherBudget.restrictionsLocked(activity)) {
                     selected.add(packageName)
@@ -316,10 +317,6 @@ object PaymentAppPicker {
                         Mode.PAYMENT -> settings.paymentPackages =
                             if (BreatherBudget.restrictionsLocked(activity)) selected intersect settings.paymentPackages else selected
                         Mode.FOCUS -> {
-                            if (FocusSession.active(activity)) {
-                                dialog.dismiss()
-                                return@setOnClickListener
-                            }
                             settings.focusBlockedPackages = selected
                         }
                         Mode.PERMANENT -> {
@@ -366,7 +363,7 @@ object PaymentAppPicker {
         private fun receiveApps(result: Result<List<App>>) {
             if (closed) return
             loaded = result.isSuccess
-            apps = result.getOrDefault(emptyList())
+            apps = result.getOrDefault(emptyList()).filterNot { it.info.packageName in settings.permanentlyBlockedPackages }
             if (focus) duplicateNames = apps.groupBy { it.searchName }.filterValues { it.size > 1 }.keys
             filter()
             updateSummary()
@@ -397,7 +394,8 @@ object PaymentAppPicker {
             }
         }
 
-        private fun isRequired(packageName: String) = packageName in lockedBlocks
+        private fun isRequired(packageName: String) = packageName in lockedBlocks ||
+            focus && FocusSession.active(activity) && packageName in selected
 
         private fun requestIcon(app: App) {
             val packageName = app.info.packageName

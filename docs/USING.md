@@ -16,17 +16,17 @@ Use the bottom navigation to switch between **Sessions** for Focus and Breather,
 
 In **Sessions → Focus mode**, tap **Choose apps to block**, select one or more apps and save. Tap **Set Focus duration**, choose hours, minutes and seconds, then tap **Start Focus**. Your old list of allowed apps is ignored. The new selection starts empty.
 
-Detach closes when Focus starts. Use your phone normally. Opening a selected app shows the same full-window cover as App Block, including when you follow a link or tap a notification. Your usual app blocks and feed filters still apply. You can leave a covered app using Android’s navigation controls.
+Detach remains available during Focus. Opening a selected app shows the same full-window cover as App Block, including when you follow a link or tap a notification. Your usual app blocks and feed filters still apply. You can leave a covered app using Android’s navigation controls.
 
-Opening Detach during Focus shows the remaining time and closes the app. The **Use Detach** switch on Detach’s Accessibility page is locked until the timer ends. Other accessibility services and unrelated Settings pages remain available. Payment pauses are unavailable during Focus. Once the timer ends, temporary blocks are lifted automatically and your selections are saved for next time.
+Opening Detach during Focus shows the remaining time and lets you add apps to the Focus blocklist. Apps already selected cannot be removed until Focus ends. A selected app stays blocked if it is uninstalled and reinstalled during the session. Detach hides its **Open Accessibility** control, and the **Use Detach** switch on Detach’s Accessibility page is locked until the timer ends. Other accessibility services and unrelated Settings pages remain available. Payment pauses are unavailable during Focus. Once the timer ends, temporary blocks are lifted automatically and your selections are saved for next time.
 
-Tap **Add Focus widget** to put the timer on your home screen. Tap its time to change the duration or use **Start Focus** on the larger widget for your last duration. Both use the saved Focus blocklist. Tapping the widget during Focus leaves the running timer unchanged.
+Tap **Add Focus widget** to put the timer on your home screen. Tap its time to change the duration or use **Start Focus** on the larger widget for your last duration. Both use the saved Focus blocklist. Tapping the widget during Focus opens Detach to view the timer and add apps; it leaves the running timer unchanged.
 
 This is Accessibility-based enforcement, not Device Owner kiosk mode. Android can still be escaped by force-stopping/uninstalling Detach or safe mode; managed-device Lock Task is required for hardware-level lockdown.
 
 ## Permanent Block
 
-Go to **Limits → Permanent Block**, select apps, and review the package names before typing **BLOCK**. These apps use the same whole-app block as **Blocked apps** and stay selected in Detach. The list is stored with Detach’s local settings. Clearing Detach’s data or uninstalling Detach removes the list.
+Go to **Limits → Permanent Block**, select apps, and review the package names before typing **BLOCK**. These apps use the same whole-app block as **Blocked apps**. After confirmation, Detach shows only the count of permanent blocks and hides their names from app pickers and summaries. The list is stored with Detach’s local settings. Clearing Detach’s data or uninstalling Detach removes the list.
 
 ## Instagram controls
 

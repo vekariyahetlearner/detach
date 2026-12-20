@@ -60,7 +60,7 @@ The configured 1–60 minutes (default 5) sets an **automatic resume timer** whe
 
 **→ Step-by-step guide: [docs/INSTALL.md](docs/INSTALL.md)**
 
-**Download:** [Detach 0.6.0 APK](https://github.com/vekariyahetlearner/detach/releases/download/v0.6.0/Detach-0.6.0.apk) · [SHA-256 checksum](https://github.com/vekariyahetlearner/detach/releases/download/v0.6.0/Detach-0.6.0.apk.sha256)
+**Download:** [Detach 0.6.1 APK](https://github.com/vekariyahetlearner/detach/releases/download/v0.6.1/Detach-0.6.1.apk) · [SHA-256 checksum](https://github.com/vekariyahetlearner/detach/releases/download/v0.6.1/Detach-0.6.1.apk.sha256)
 
 Short version:
 1. Get `Detach-<version>.apk` and install it.

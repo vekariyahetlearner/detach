@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1
+
+- Keep Detach available during Focus and let users add blocked apps without removing selected ones.
+- Preserve a Focus block by package name when its app is uninstalled and reinstalled.
+- Hide saved permanent block names from summaries and app pickers.
+
+
 ## 0.6.0
 
 - Refined the light and dark palettes with slightly richer section colors and a new broken-orbit launcher icon.

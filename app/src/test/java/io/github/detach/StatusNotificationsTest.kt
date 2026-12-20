@@ -51,7 +51,7 @@ class StatusNotificationsTest {
 
     private fun status(): Notification = notifications.getNotification(Pause.NOTIFICATION_ID).also { assertNotNull(it) }
 
-    @Test fun `focus countdown is ongoing and cannot open Detach or accessibility`() {
+    @Test fun `focus countdown is ongoing and opens Detach without pause or accessibility actions`() {
         setRunning(true)
         Settings(context).pauseNotification = false
         FocusSession.startSeconds(context, 90)
@@ -59,7 +59,7 @@ class StatusNotificationsTest {
 
         val focus = status()
         assertEquals("Focus with Detach", focus.extras.getString(Notification.EXTRA_TITLE))
-        assertNull(focus.contentIntent)
+        assertEquals(MainActivity::class.java.name, shadowOf(focus.contentIntent).savedIntent.component?.className)
         assertTrue(focus.actions.isNullOrEmpty())
         assertTrue(focus.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertTrue(focus.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))

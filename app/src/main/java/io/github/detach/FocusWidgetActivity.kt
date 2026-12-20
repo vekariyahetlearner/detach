@@ -1,6 +1,7 @@
 package io.github.detach
 
 import android.os.Bundle
+import android.content.Intent
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -13,7 +14,11 @@ class FocusWidgetActivity : ThemedActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val lastDuration = FocusSession.lastDurationSeconds(this)
-        if (FocusEntry.closeIfActive(this)) return
+        if (FocusSession.active(this)) {
+            startActivity(Intent(this, MainActivity::class.java))
+            finish()
+            return
+        }
         if (intent.action == START_SAVED) {
             start(lastDuration)
             return
@@ -38,7 +43,7 @@ class FocusWidgetActivity : ThemedActivity() {
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
             addView(ui.space(12))
-            addView(ui.note("Selected apps, Detach and its Accessibility switch will be locked until the timer ends."))
+            addView(ui.note("Selected apps and Detach’s Accessibility switch will be locked until the timer ends. You can add more blocked apps in Detach."))
             addView(preview)
             addView(duration.view)
             addView(ui.space(16))

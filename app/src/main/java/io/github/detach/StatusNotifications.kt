@@ -20,6 +20,11 @@ object StatusNotifications {
         manager.cancel(LEGACY_REMINDER_ID)
         val focusLeft = FocusSession.remainingMs(app)
         if (focusLeft > 0L) {
+            val openFocus = PendingIntent.getActivity(
+                app, OPEN_REQUEST,
+                Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL, "Protection status", NotificationManager.IMPORTANCE_LOW).apply {
                     setSound(null, null)
@@ -34,6 +39,7 @@ object StatusNotifications {
                 .setColor(app.getColor(R.color.accent))
                 .setContentTitle("Focus with Detach")
                 .setContentText("Stay with your focus · selected apps are resting")
+                .setContentIntent(openFocus)
                 .setWhen(System.currentTimeMillis() + focusLeft)
                 .setShowWhen(true)
                 .setUsesChronometer(true)

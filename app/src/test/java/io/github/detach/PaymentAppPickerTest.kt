@@ -48,6 +48,7 @@ class PaymentAppPickerTest {
 
     @Before fun reset() {
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("focus_session", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("breather_budget", Context.MODE_PRIVATE).edit().clear().commit()
         android.provider.Settings.Global.putInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 9)
         shadowOf(manager).setResolveInfosForIntent(launcher, emptyList())
@@ -107,7 +108,7 @@ class PaymentAppPickerTest {
         assertEquals(setOf(packageName), Settings(context).blockedPackages)
     }
 
-    @Test fun `permanent blocks require typed confirmation and remain checked in both pickers`() {
+    @Test fun `permanent blocks require typed confirmation and hide existing app names`() {
         val old = "example.already"
         val added = "example.reader"
         install(old, "Already")
@@ -120,13 +121,13 @@ class PaymentAppPickerTest {
             }.show()
         }
         val picker = loadedDialog("permanent-app") { dialog ->
-            dialog.window!!.decorView.findViewWithTag<ListView>("permanent-app-list").count == 2
+            dialog.window!!.decorView.findViewWithTag<ListView>("permanent-app-list").count == 1
         }
         val list = picker.window!!.decorView.findViewWithTag<ListView>("permanent-app-list")
-        assertTrue((row(list, 0) as Checkable).isChecked)
-        assertFalse(list.adapter.isEnabled(0))
+        assertEquals(1, list.count)
+        assertEquals("Reader, example.reader", row(list, 0).contentDescription)
         assertFalse(picker.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled)
-        click(list, 1)
+        click(list, 0)
         picker.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         val confirmation = ShadowAlertDialog.getLatestAlertDialog()
@@ -142,8 +143,7 @@ class PaymentAppPickerTest {
         PaymentAppPicker.showBlockedApps(host) {}
         val ordinary = loadedDialog("payment-app")
         val ordinaryList = ordinary.window!!.decorView.findViewWithTag<ListView>("payment-app-list")
-        assertTrue((row(ordinaryList, 1) as Checkable).isChecked)
-        assertFalse(ordinaryList.adapter.isEnabled(1))
+        assertEquals(0, ordinaryList.count)
         ordinary.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         assertEquals(setOf(old, added), Settings(context).enforcedBlockedPackages)
         assertTrue(Settings(context).blockedPackages.isEmpty())
@@ -184,11 +184,32 @@ class PaymentAppPickerTest {
         assertTrue(Settings(context).focusBlockedPackages.isEmpty())
     }
 
-    @Test fun `Focus picker never opens during a session`() {
+    @Test fun `Focus picker adds apps during a session and cannot unselect them`() {
+        install("example.first", "First")
+        install("example.second", "Second")
+        Settings(context).focusBlockedPackages = setOf("example.first")
         FocusSession.start(context, 1)
-        val before = ShadowAlertDialog.getLatestAlertDialog()
         FocusAppPicker.show(activity()) {}
-        assertEquals(before, ShadowAlertDialog.getLatestAlertDialog())
+        val dialog = loadedDialog("focus-app")
+        val list = dialog.window!!.decorView.findViewWithTag<ListView>("focus-app-list")
+        assertFalse(list.adapter.isEnabled(0))
+        assertTrue((row(list, 0) as Checkable).isChecked)
+        click(list, 1)
+        assertFalse(list.adapter.isEnabled(1))
+        assertTrue(descendants(dialog.window!!.decorView).filterIsInstance<TextView>().none { it.text == "Clear all" })
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        assertEquals(setOf("example.first", "example.second"), Settings(context).focusBlockedPackages)
+    }
+
+    @Test fun `reinstalled Focus app remains blocked by its saved package name`() {
+        val pkg = "example.reinstalled"
+        Settings(context).focusBlockedPackages = setOf(pkg)
+        FocusSession.start(context, 1)
+        assertTrue(pkg in Settings(context).enforcedBlockedPackages)
+        assertTrue(FocusAppPicker.pickableApps(context, Settings(context).focusBlockedPackages).isEmpty())
+        install(pkg, "Reinstalled")
+        assertTrue(pkg in Settings(context).enforcedBlockedPackages)
+        assertEquals("Reinstalled", FocusAppPicker.pickableApps(context, Settings(context).focusBlockedPackages).single().name)
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)

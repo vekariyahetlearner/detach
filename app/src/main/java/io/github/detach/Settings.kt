@@ -66,10 +66,10 @@ class Settings(context: Context) {
     // Old focus_allowed_packages entries have the opposite meaning and must never become blocks.
     var focusBlockedPackages: Set<String>
         get() = p.getStringSet("focus_blocked_packages", emptySet()).orEmpty().filterTo(mutableSetOf(), ::canBlockInFocus)
-        set(value) {
-            if (!FocusSession.active(app)) {
-                p.edit().putStringSet("focus_blocked_packages", value.filterTo(mutableSetOf(), ::canBlockInFocus)).apply()
-            }
+        set(value) = synchronized(focusBlockLock) {
+            val valid = value.filterTo(mutableSetOf(), ::canBlockInFocus)
+            val next = if (FocusSession.active(app)) focusBlockedPackages + valid else valid
+            p.edit().putStringSet("focus_blocked_packages", next).apply()
         }
 
     internal fun canBlockInFocus(pkg: String) = validBlockedPackage(pkg) && pkg !in Targets.GUARDED
@@ -99,6 +99,7 @@ class Settings(context: Context) {
 
     private companion object {
         val permanentBlockLock = Any()
+        val focusBlockLock = Any()
         val PACKAGE_NAME = Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+")
     }
 }

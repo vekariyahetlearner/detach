@@ -65,7 +65,7 @@ internal class FocusDurationPicker(activity: Activity, initialSeconds: Long) {
             val picker = FocusDurationPicker(activity, FocusSession.lastDurationSeconds(activity))
             picker.view.setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(8))
             val dialog = AlertDialog.Builder(activity).setTitle("Focus duration")
-                .setMessage("Selected apps, Detach and its Accessibility switch will be locked until the timer ends.")
+                .setMessage("Selected apps and Detach’s Accessibility switch will be locked until the timer ends. You can add more blocked apps in Detach.")
                 .setView(picker.view).setNegativeButton("Cancel", null).setPositiveButton("Start Focus", null).create()
             dialog.setOnShowListener {
                 ui.style(dialog)
@@ -86,16 +86,8 @@ internal class FocusDurationPicker(activity: Activity, initialSeconds: Long) {
 
 /** Both widget and app entry points use the same saved blocklist and timer. */
 internal object FocusEntry {
-    fun closeIfActive(activity: Activity): Boolean {
-        val left = FocusSession.remainingMs(activity)
-        if (left <= 0) return false
-        Toast.makeText(activity, "Focus · ${FocusSession.remainingLabel(left)}", Toast.LENGTH_SHORT).show()
-        activity.finish()
-        return true
-    }
-
     fun start(activity: Activity, seconds: Long) {
-        if (closeIfActive(activity) || seconds !in 1..FocusSession.MAX_PICKER_SECONDS) return
+        if (FocusSession.active(activity) || seconds !in 1..FocusSession.MAX_PICKER_SECONDS) return
         if (Settings(activity).focusBlockedPackages.isEmpty()) {
             Toast.makeText(activity, "Choose apps to block in Detach → Sessions first.", Toast.LENGTH_LONG).show()
             if (activity !is MainActivity) activity.startActivity(Intent(activity, MainActivity::class.java))
@@ -116,6 +108,6 @@ internal object FocusEntry {
         DetachService.refreshSettings()
         FocusWidgetProvider.updateAll(activity)
         Toast.makeText(activity, "Focus started · ${FocusSession.remainingLabel(seconds * 1000)}", Toast.LENGTH_SHORT).show()
-        activity.finish()
+        if (activity !is MainActivity) activity.finish()
     }
 }

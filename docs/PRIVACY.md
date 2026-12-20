@@ -34,7 +34,7 @@ All of this is in the app's private storage on the phone (`/data/data/io.github.
 
 | File | Contents |
 |---|---|
-| `settings.xml` | On/off switches, pause duration, monitor preferences and selected app packages. The permanent block picker shows package names so you can confirm the exact app. |
+| `settings.xml` | On/off switches, pause duration, monitor preferences and selected app packages. New permanent blocks are named during confirmation; their names are hidden from app pickers and summaries afterward. |
 | `lock.xml` | A random salt and a **PBKDF2-HMAC-SHA256** hash of your password (120,000 iterations). Never the password itself. |
 | `pause.xml` | Pause timestamps, a same-boot clock-bounded automatic capability, one-use reconnect authorization and brief original-bank suppression metadata. These are lifecycle metadata, not usage history or screen content. |
 | `breather.xml` | Temporarily allowed feature names, duration and process/boot/wall/elapsed identity. Invalid state, expiry, early end or process restart restores the usual restrictions. |

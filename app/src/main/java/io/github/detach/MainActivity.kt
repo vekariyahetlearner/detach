@@ -204,10 +204,10 @@ class MainActivity : ThemedActivity() {
 
     private val connectionTick = Runnable { render() }
     private val breatherTick = Runnable { DetachService.refreshSettings(); render() }
+    private val focusTick = Runnable { render() }
 
     override fun onResume() {
         super.onResume()
-        if (FocusEntry.closeIfActive(this)) return
         visitActive = true
         Pause.resumeIfDue(this)
         Pause.refreshNotification(this)
@@ -218,12 +218,13 @@ class MainActivity : ThemedActivity() {
         root.removeCallbacks(pauseTick)
         root.removeCallbacks(connectionTick)
         root.removeCallbacks(breatherTick)
+        root.removeCallbacks(focusTick)
         super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && !isFinishing && !FocusEntry.closeIfActive(this)) ui.systemBars(window)
+        if (hasFocus && !isFinishing) ui.systemBars(window)
     }
 
     override fun onStop() {
@@ -248,6 +249,7 @@ class MainActivity : ThemedActivity() {
         root.removeCallbacks(pauseTick)
         root.removeCallbacks(connectionTick)
         root.removeCallbacks(breatherTick)
+        root.removeCallbacks(focusTick)
         root.removeAllViews()
         root.addView(pageHeading().apply { tag = "page-heading" })
         root.addView(ui.space(14))
@@ -268,6 +270,7 @@ class MainActivity : ThemedActivity() {
             root.postDelayed(pauseTick, (Pause.until(this) - System.currentTimeMillis()).coerceAtLeast(0) + 1000)
         }
         if (serviceEnabled() && !DetachService.isRunning) root.postDelayed(connectionTick, 1000)
+        if (FocusSession.active(this)) root.postDelayed(focusTick, 1000)
         val breatherRemaining = Breather.remainingMs(this)
         val budget = BreatherBudget.status(this)
         val cooldownRemaining = budget?.cooldownRemainingMs ?: 0L
@@ -428,7 +431,9 @@ class MainActivity : ThemedActivity() {
         addView(cardHeading(R.drawable.ic_settings, "Accessibility", if (enabled) "Enabled in Android settings."
             else "Open Detach under Downloaded apps, then turn on Use Detach."))
         addView(ui.space(12))
-        addView(ui.secondary("Open Accessibility") { open(Intent(SysSettings.ACTION_ACCESSIBILITY_SETTINGS)) })
+        if (!FocusSession.active(this@MainActivity)) {
+            addView(ui.secondary("Open Accessibility") { open(Intent(SysSettings.ACTION_ACCESSIBILITY_SETTINGS)) })
+        }
         if (!enabled && Build.VERSION.SDK_INT >= 33) {
             addView(disclosure("restricted", "Android says Restricted setting?") {
                 addView(ui.note("For an app installed from a file: open App info, tap the top-right menu and choose Allow restricted settings. Then return to Accessibility."))
@@ -447,6 +452,7 @@ class MainActivity : ThemedActivity() {
     }
 
     private fun focus() = ui.hero(column().apply {
+            val remaining = FocusSession.remainingMs(this@MainActivity)
             setPadding(ui.dp(18), ui.dp(17), ui.dp(18), ui.dp(18))
             addView(LinearLayout(this@MainActivity).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -457,50 +463,62 @@ class MainActivity : ThemedActivity() {
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
             addView(ui.space(8))
-            addView(ui.note("Block selected apps until the timer ends. Detach and its Accessibility switch will also be locked."))
+            addView(ui.note(if (remaining > 0L) "Focus · ${FocusSession.remainingLabel(remaining)}. Add apps whenever you need; selected apps stay blocked until the timer ends."
+                else "Block selected apps until the timer ends. You can add more apps during Focus."))
             addView(ui.space(12))
             addView(focusAppsRow())
-            addView(ui.space(10))
-            addView(ui.primary("Set Focus duration") {
-                if (settings.focusBlockedPackages.isEmpty()) {
-                    toast("Choose at least one app to block first.")
-                    FocusAppPicker.show(this@MainActivity) { render() }
-                } else chooseFocusDuration()
-            })
+            if (remaining <= 0L) {
+                addView(ui.space(10))
+                addView(ui.primary("Set Focus duration") {
+                    if (settings.focusBlockedPackages.isEmpty()) {
+                        toast("Choose at least one app to block first.")
+                        FocusAppPicker.show(this@MainActivity, ::refreshFocusApps)
+                    } else chooseFocusDuration()
+                })
+            }
             addView(ui.quiet("Add Focus widget") { addHomeWidget(FocusWidgetProvider::class.java, "Focus timer") })
     })
 
     private fun focusAppsRow(): View {
-        val apps = settings.focusBlockedPackages.map(::applicationLabel).sortedWith(String.CASE_INSENSITIVE_ORDER)
+        val selected = settings.focusBlockedPackages
+        val apps = (selected - settings.permanentlyBlockedPackages).map(::applicationLabel).sortedWith(String.CASE_INSENSITIVE_ORDER)
         val preview = apps.take(3).joinToString(", ")
         val summary = when {
-            apps.isEmpty() -> "No apps selected"
-            apps.size <= 3 -> preview
-            else -> "$preview +${apps.size - 3} more"
+            selected.isEmpty() -> "No apps selected"
+            apps.isEmpty() -> "${selected.size} selected"
+            selected.size <= 3 -> preview
+            else -> "$preview +${selected.size - minOf(3, apps.size)} more"
         }
+        val active = FocusSession.active(this)
         return LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             background = ui.ripple(ui.fieldSurface, ui.line)
             setPaddingRelative(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8))
             minimumHeight = ui.dp(56)
             isFocusable = true
-            contentDescription = "Choose apps to block during Focus. ${apps.size} selected."
+            contentDescription = "${if (active) "Add apps to Focus" else "Choose apps to block during Focus"}. ${selected.size} selected."
             addView(ui.badge(R.drawable.ic_apps, 32))
             addView(column().apply {
                 setPaddingRelative(ui.dp(9), 0, ui.dp(6), 0)
-                addView(ui.text("Choose apps to block", 14f, strong = true))
+                addView(ui.text(if (active) "Add apps to Focus" else "Choose apps to block", 14f, strong = true))
                 addView(ui.note(summary).apply {
                     maxLines = 2
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(ui.icon(R.drawable.ic_chevron, 20, ui.accent).apply { rotation = -90f })
-            setOnClickListener { FocusAppPicker.show(this@MainActivity) { render() } }
+            setOnClickListener { FocusAppPicker.show(this@MainActivity, ::refreshFocusApps) }
         }
+    }
+
+    private fun refreshFocusApps() {
+        DetachService.refreshSettings()
+        render()
     }
 
     private fun chooseFocusDuration() = FocusDurationPicker.show(this) { seconds ->
         FocusEntry.start(this, seconds)
+        render()
     }
 
     private fun instagram() = ui.card(14).apply {
@@ -534,14 +552,14 @@ class MainActivity : ThemedActivity() {
     private fun blockedApps(permanent: Boolean = false) = ui.card().apply {
         val saved = settings.permanentlyBlockedPackages
         val packages = if (permanent) saved else settings.blockedPackages - saved
-        val names = packages.map(::applicationLabel).sortedWith(String.CASE_INSENSITIVE_ORDER)
+        val names = if (permanent) emptyList() else packages.map(::applicationLabel).sortedWith(String.CASE_INSENSITIVE_ORDER)
         val title = if (permanent) "Permanent Block" else "Blocked apps"
         val description = if (permanent) "Once confirmed, apps can’t be unselected in Detach."
             else "Whole-app blocks apply while protection is on."
         addView(cardHeading(R.drawable.ic_lock, title, description))
         addView(ui.space(12))
-        if (names.isNotEmpty()) {
-            addView(ui.note(names.joinToString(", ")).apply {
+        if (packages.isNotEmpty()) {
+            addView(ui.note(if (permanent) "${packages.size} ${if (packages.size == 1) "app" else "apps"} permanently blocked" else names.joinToString(", ")).apply {
                 setPaddingRelative(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8))
                 background = ui.shape(ui.fieldSurface, radius = 12)
             })

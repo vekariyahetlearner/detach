@@ -43,7 +43,7 @@ class FocusSessionTest {
         assertEquals("1:01:01 remaining", FocusSession.remainingLabel(3_660_001))
     }
 
-    @Test fun `temporary blocks are frozen until expiry and do not overwrite ordinary blocks`() {
+    @Test fun `active Focus accepts additions but never removes selected apps`() {
         val settings = Settings(context)
         settings.blockedPackages = setOf("example.regular")
         settings.focusBlockedPackages = setOf("example.focus", "com.android.settings", "com.android.systemui", context.packageName)
@@ -51,15 +51,18 @@ class FocusSessionTest {
         FocusSession.start(context, 1)
         settings.focusBlockedPackages = emptySet()
         assertEquals(setOf("example.regular", "example.focus"), Settings(context).enforcedBlockedPackages)
+        settings.focusBlockedPackages = setOf("example.added")
+        assertEquals(setOf("example.focus", "example.added"), settings.focusBlockedPackages)
+        assertEquals(setOf("example.regular", "example.focus", "example.added"), settings.enforcedBlockedPackages)
         FocusSession.end(context)
         assertEquals(setOf("example.regular"), settings.enforcedBlockedPackages)
-        assertEquals(setOf("example.focus"), settings.focusBlockedPackages)
+        assertEquals(setOf("example.focus", "example.added"), settings.focusBlockedPackages)
     }
 
-    @Test fun `Detach closes during Focus and opens normally after expiry`() {
+    @Test fun `Detach stays accessible during Focus`() {
         FocusSession.start(context, 1)
         val active = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        assertTrue(active.isFinishing)
+        assertFalse(active.isFinishing)
         assertTrue(FocusSession.active(context))
         FocusSession.end(context)
         assertFalse(Robolectric.buildActivity(MainActivity::class.java).setup().get().isFinishing)
@@ -71,7 +74,7 @@ class FocusSessionTest {
         assertFalse(FocusSession.active(context))
         FocusSession.startSeconds(context, 30)
         FocusEntry.start(activity, 3600L)
-        assertTrue(activity.isFinishing)
         assertEquals(30L, FocusSession.lastDurationSeconds(context))
+        assertTrue(Robolectric.buildActivity(FocusWidgetActivity::class.java).setup().get().isFinishing)
     }
 }
