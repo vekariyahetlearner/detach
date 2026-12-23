@@ -9,15 +9,15 @@ object FocusSession {
     private const val END = "end_wall"
     private const val LAST_DURATION = "last_duration_seconds"
     private const val MASCOT = "mascot"
-    const val MAX_PICKER_SECONDS = 24 * 60 * 60L - 1
+    const val MAX_PICKER_SECONDS = 100 * 86_400L - 1
     private const val DEFAULT_SECONDS = 25 * 60L
 
     fun start(context: Context, minutes: Int) {
-        startSeconds(context, minutes.coerceIn(1, 24 * 60) * 60L)
+        startSeconds(context, minutes.coerceAtLeast(1) * 60L)
     }
 
     fun startSeconds(context: Context, seconds: Long) {
-        val duration = seconds.coerceIn(1L, 24L * 60 * 60) * 1_000L
+        val duration = seconds.coerceIn(1L, MAX_PICKER_SECONDS) * 1_000L
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putLong(END, System.currentTimeMillis() + duration)
             .putInt(MASCOT, Random.nextInt(FeedCover.focusScenes.size))
@@ -29,7 +29,8 @@ object FocusSession {
     fun lastDurationSeconds(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         .getLong(LAST_DURATION, DEFAULT_SECONDS).coerceIn(1L, MAX_PICKER_SECONDS)
 
-    fun durationText(seconds: Long) = "%02d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
+    fun durationText(seconds: Long) = (if (seconds >= 86_400) "%02dd ".format(seconds / 86_400) else "") +
+        "%02d:%02d:%02d".format(seconds / 3600 % 24, seconds / 60 % 60, seconds % 60)
 
     fun remainingMs(context: Context): Long {
         val remaining = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(END, 0L) - System.currentTimeMillis()
@@ -47,7 +48,7 @@ object FocusSession {
 
     fun remainingTime(milliseconds: Long): String {
         val seconds = (milliseconds + 999L) / 1_000L
-        return if (seconds >= 3_600L) {
+        return if (seconds >= 86_400L) durationText(seconds) else if (seconds >= 3_600L) {
             "%d:%02d:%02d".format(seconds / 3_600L, seconds / 60L % 60L, seconds % 60L)
         } else {
             "%d:%02d".format(seconds / 60L, seconds % 60L)

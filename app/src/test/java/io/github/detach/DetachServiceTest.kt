@@ -129,6 +129,16 @@ class DetachServiceTest {
         assertTrue(value("pending") is Action.Back)
     }
 
+    @Test fun `outside Focus a general unlock does not grant switch access`() {
+        Guard.grant()
+        foreground(Screen("com.android.settings").node(text = "Use Detach"))
+        evaluate()
+        assertTrue(value("guardOn") as Boolean)
+        foreground(Screen("com.android.settings").node(text = "Use TalkBack"))
+        evaluate()
+        assertFalse(value("guardOn") as Boolean)
+    }
+
     @Test fun `Focus protects only the Detach accessibility switch even with an earlier unlock`() {
         FocusSession.start(service, 1)
         Guard.grant()

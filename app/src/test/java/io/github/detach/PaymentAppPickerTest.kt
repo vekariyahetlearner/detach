@@ -166,6 +166,42 @@ class PaymentAppPickerTest {
         assertTrue(Settings(context).focusBlockedPackages.containsAll(listOf("example.reader", "example.readerpro", "example.hidden")))
     }
 
+    @Test fun `Instagram mode is editable in the Focus draft and saved with the app list`() {
+        install(Targets.INSTAGRAM, "Instagram")
+        install("example.reader", "Reader")
+        FocusAppPicker.show(activity()) {}
+        val dialog = loadedDialog("focus-app")
+        val list = dialog.window!!.decorView.findViewWithTag<ListView>("focus-app-list")
+        val settings = Settings(context)
+        fun open(): AlertDialog {
+            click(list, 0)
+            return ShadowAlertDialog.getLatestAlertDialog()
+        }
+        fun chat(dialog: AlertDialog) = descendants(dialog.window!!.decorView)
+            .filterIsInstance<android.widget.RadioButton>().single { it.text.startsWith("Chat only") }
+        click(list, 1)
+        open().getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse((row(list, 0) as Checkable).isChecked)
+        assertTrue((row(list, 1) as Checkable).isChecked)
+        val first = open()
+        chat(first).performClick()
+        first.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Instagram, Chat only", row(list, 0).contentDescription)
+        assertFalse(settings.instagramChatOnly)
+        val second = open()
+        assertTrue(chat(second).isChecked)
+        second.getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse((row(list, 0) as Checkable).isChecked)
+        open().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        assertTrue(settings.instagramChatOnly)
+        assertEquals(setOf(Targets.INSTAGRAM, "example.reader"), settings.focusBlockedPackages)
+    }
+
     @Test fun `Focus can block WhatsApp and clear all choices`() {
         install("com.whatsapp", "WhatsApp")
         install("example.reader", "Reader")

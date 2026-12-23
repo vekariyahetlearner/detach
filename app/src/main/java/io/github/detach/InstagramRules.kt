@@ -54,14 +54,15 @@ class InstagramRules(
     }
 
     fun evaluate(s: Snap, now: Long): Decision {
-        if (!settings.igEnabled) {
+        val chat = settings.chatFocus
+        if (!chat && !settings.igEnabled) {
             reset()
             return Decision.NONE
         }
-        val allowed = breather()
-        val allowStories = settings.igStories || Breather.Feature.IG_STORIES in allowed
-        val allowMessages = settings.igMessages || Breather.Feature.IG_DMS in allowed
-        val allowSharedReels = settings.igSharedReels || Breather.Feature.IG_SHARED_REELS in allowed
+        val allowed = if (chat) emptySet() else breather()
+        val allowStories = !chat && (settings.igStories || Breather.Feature.IG_STORIES in allowed)
+        val allowMessages = chat || settings.igMessages || Breather.Feature.IG_DMS in allowed
+        val allowSharedReels = chat || settings.igSharedReels || Breather.Feature.IG_SHARED_REELS in allowed
         val allowReels = Breather.Feature.IG_REELS in allowed
         val tab = selectedTab(s)
         health.igEval(tab != Tab.UNKNOWN)
@@ -97,7 +98,7 @@ class InstagramRules(
         if (tab == Tab.REELS || (clips != null && reelsTabHeader(s))) {
             endClips()
             lastCtx = Ctx.OTHER
-            if (!settings.igReelsTab || allowReels) return Decision.NONE
+            if (!chat && !settings.igReelsTab || allowReels) return Decision.NONE
             val action = if (allowMessages) Action.ToDms("Instagram Reels tab")
             else tabNodes(s)[Tab.HOME]?.let { Action.Click(it, "Instagram Reels tab") }
                 ?: Action.Back("Instagram Reels tab")
@@ -110,12 +111,12 @@ class InstagramRules(
                 endClips()
                 return Decision.NONE
             }
-            if (!clipsOpen && !settings.igReelsTab && lastCtx != Ctx.DM) return Decision.NONE
+            if (!chat && !clipsOpen && !settings.igReelsTab && lastCtx != Ctx.DM) return Decision.NONE
             if (!clipsOpen) {
                 clipsOpen = true
                 clipsAllowed = when (lastCtx) {
                     Ctx.DM -> true
-                    Ctx.OWN_PROFILE -> true
+                    Ctx.OWN_PROFILE -> !chat
                     Ctx.OTHER -> false
                 }
                 clipsKey = null
@@ -143,6 +144,14 @@ class InstagramRules(
             else -> Ctx.OTHER
         }
 
+        if (chat) {
+            if (lastCtx == Ctx.DM) return Decision.NONE
+            if (tabNodes(s)[Tab.MESSAGES] != null || tab == Tab.HOME || homeHeader(s)) {
+                return Decision(cover = feedRect(s, keepStories = false), coverIsHomeFeed = true,
+                    coverLabel = "Chat only during Focus", action = Action.ToDms("Focus chats"))
+            }
+            if (isProfile(s) || inSearch(s, tab)) return Decision(action = Action.Back("Focus chats"))
+        }
         // 4. Someone else's profile: name, bio, buttons and highlights stay; posts/reels grid is covered
         if (settings.igOtherProfiles && Breather.Feature.IG_PROFILE_POSTS !in allowed && !own && isProfile(s)) {
             return Decision(cover = profileGridRect(s), coverLabel = "Posts hidden by Detach")
@@ -163,7 +172,7 @@ class InstagramRules(
         // 6. Home: keep the Stories row, cover the feed under it. Once Home has scrolled,
         // Instagram can remove every Home-specific header from the accessibility tree while its
         // selected bottom tab remains visible. That is still the feed, not a reason to uncover it.
-        if (settings.igFeed && Breather.Feature.IG_FEED !in allowed && (homeWithSelectedTab(s, tab) || homeWithoutSelectedTab(s, tab))) {
+        if ((chat || settings.igFeed) && Breather.Feature.IG_FEED !in allowed && (homeWithSelectedTab(s, tab) || homeWithoutSelectedTab(s, tab))) {
             return Decision(
                 cover = feedRect(s, keepStories = allowStories),
                 coverIsHomeFeed = true,

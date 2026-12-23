@@ -21,8 +21,14 @@ class FocusWidgetProvider : AppWidgetProvider() {
     }
 
     private fun update(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
-        val time = FocusSession.durationText(FocusSession.lastDurationSeconds(context))
-        val views = if (Build.VERSION.SDK_INT >= 31) {
+        val time = widgetTime(FocusSession.lastDurationSeconds(context))
+        val left = FocusSession.remainingMs(context)
+        val pauseLeft = Pause.until(context) - System.currentTimeMillis()
+        val views = if (left > 0L) {
+            countdown(context, id, left)
+        } else if (pauseLeft > 0 && !Pause.isExpired(context)) {
+            countdown(context, id, pauseLeft, payment = true)
+        } else if (Build.VERSION.SDK_INT >= 31) {
             RemoteViews(Layout.entries.associate { SizeF(it.width, it.height) to views(context, id, it, time) })
         } else {
             views(context, id, layoutFor(
@@ -40,13 +46,38 @@ class FocusWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        internal fun widgetTime(seconds: Long) = "%02d:%02d:%02d:%02d".format(
+            seconds / 86400, seconds / 3600 % 24, seconds / 60 % 60, seconds % 60)
+
+        // Chronometer supplies M:SS (zero-padded minutes) or H:MM:SS. Keep its base
+        // within one day and refresh the prefix when the number of hours changes.
+        internal fun clockFormat(left: Long): String {
+            val hours = left / 3_600_000L
+            return "%02d:".format(hours / 24) + when (hours % 24) {
+                0L -> "00:%s"
+                in 1L..9L -> "0%s"
+                else -> "%s"
+            }
+        }
+
+        internal fun countdown(context: Context, id: Int, left: Long, payment: Boolean = false) =
+            RemoteViews(context.packageName, R.layout.widget_focus_active).apply {
+                setChronometerCountDown(R.id.focus_widget_time, true)
+                setChronometer(R.id.focus_widget_time, android.os.SystemClock.elapsedRealtime() + left % 86_400_000L,
+                    clockFormat(left), true)
+                setTextViewText(R.id.focus_widget_label, if (payment) "Paused" else "Focus")
+                setOnClickPendingIntent(R.id.focus_widget_root, PendingIntent.getActivity(
+                    context, id, Intent(context, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            }
+
         internal fun layoutFor(width: Int, height: Int): Layout =
             Layout.entries.lastOrNull { width >= it.width && height >= it.height } ?: Layout.COMPACT
 
         internal fun views(context: Context, id: Int, layout: Layout, time: String) = RemoteViews(context.packageName, layout.resource).apply {
             val pick = launch(context, id, FocusWidgetActivity.CHOOSE_DURATION)
             setOnClickPendingIntent(R.id.focus_widget_root, pick)
-            if (layout != Layout.COMPACT) setTextViewText(R.id.focus_widget_time, time)
+            setTextViewText(R.id.focus_widget_time, time)
             if (layout == Layout.PANEL) {
                 setOnClickPendingIntent(R.id.focus_widget_time, pick)
                 setContentDescription(R.id.focus_widget_time, "Change Focus duration, $time")

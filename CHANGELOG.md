@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+- Choose Chat only or Complete block when selecting Instagram for Focus.
+- Set multi-day Focus sessions and see days, hours, minutes and seconds on the widget.
+- Block individual apps for a duration or until a chosen date and time.
+- Protect Detach’s Accessibility switch outside Focus with two-step emergency access and optional ADB recovery.
+- Check the public signing certificate and APK alignment before packaging a release.
+
 ## 0.6.2
 
 - Replace the launcher, in-app, widget fallback and notification marks with a minimal open-door symbol.

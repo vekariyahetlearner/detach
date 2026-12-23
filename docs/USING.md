@@ -18,11 +18,17 @@ In **Sessions → Focus mode**, tap **Choose apps to block**, select one or more
 
 Detach remains available during Focus. Opening a selected app shows the same full-window cover as App Block, including when you follow a link or tap a notification. Your usual app blocks and feed filters still apply. You can leave a covered app using Android’s navigation controls.
 
-Opening Detach during Focus shows the remaining time and lets you add apps to the Focus blocklist. Apps already selected cannot be removed until Focus ends. A selected app stays blocked if it is uninstalled and reinstalled during the session. Detach hides its **Open Accessibility** control, and the **Use Detach** switch on Detach’s Accessibility page is locked until the timer ends. Other accessibility services and unrelated Settings pages remain available. Payment pauses are unavailable during Focus. Once the timer ends, temporary blocks are lifted automatically and your selections are saved for next time.
+Opening Detach during Focus shows the remaining time and lets you add apps to the Focus blocklist. Apps already selected cannot be removed until Focus ends. A selected app stays blocked if it is uninstalled and reinstalled during the session. Detach hides its **Open Accessibility** control, and the separate protection for **Use Detach** continues after Focus ends. Other accessibility services and unrelated Settings pages remain available. Payment pauses are unavailable during Focus. Once the timer ends, temporary blocks are lifted automatically and your selections are saved for next time.
 
 Tap **Add Focus widget** to put the timer on your home screen. Tap its time to change the duration or use **Start Focus** on the larger widget for your last duration. Both use the saved Focus blocklist. Tapping the widget during Focus opens Detach to view the timer and add apps; it leaves the running timer unchanged.
 
 This is Accessibility-based enforcement, not Device Owner kiosk mode. Android can still be escaped by force-stopping/uninstalling Detach or safe mode; managed-device Lock Task is required for hardware-level lockdown.
+
+Focus supports up to 99 days, 23 hours, 59 minutes and 59 seconds. Tap Instagram in the Focus app list to choose **Chat only** for messages and shared reels or **Complete block** for the whole app. Tap **Apply**, then **Save** the app list. To edit the mode before starting Focus, tap Instagram again. A separate whole-app block takes priority. The widget always shows **DD:HH:MM:SS**, including zero days. It counts down during Focus or a payment pause.
+
+## Timed blocks
+
+Under **Limits → Timed blocks**, choose one or more apps, then select a duration or a local end date and time. Each app keeps its later deadline if blocks overlap. Blocks apply while protection is on. Expiry leaves any other blocks in place.
 
 ## Permanent Block
 
@@ -82,8 +88,15 @@ Only a salted hash of the password is stored, never the password itself.
 
 ## "Detach is protected"
 
-This panel covers:
-- Detach's page in **Accessibility settings** (the *Use Detach* switch and the *Detach shortcut*)
+While the service runs, Detach covers its own **Use Detach** page in Accessibility settings, including outside Focus. A password or fingerprint cannot reveal this switch.
+
+- For immediate access, tap **Emergency access** and confirm **Show switch for 2 minutes**.
+- From an authorized computer with USB debugging connected, run `adb shell am broadcast -a io.github.detach.action.RECOVER_SWITCH -p io.github.detach` while the service is running.
+
+Each option reveals the switch for two minutes. You still choose whether to turn it off. A payment pause stops the service, so it also suspends this panel.
+
+The usual protection panel covers these pages separately when your daily allowance permits unlocking.
+
 - Detach's **App info** page (*Force stop*, *Uninstall*, *Archive*, storage)
 - The **uninstall prompt** for Detach
 
@@ -93,7 +106,7 @@ Buttons:
 - **Enter password**: shown if you set a password and the phone has no fingerprint.
 - **Wait 30 seconds**: shown if there's neither a password nor a fingerprint. A countdown, then *Continue*. Leaving the window resets the countdown.
 
-After unlocking, Detach's system pages stay open for **2 minutes**. Other Settings pages (Wi-Fi, Display…) are never covered.
+After unlocking, App info and the uninstall prompt stay open for **2 minutes**. Other Settings pages (Wi-Fi, Display…) are never covered.
 
 ## Diagnostics
 

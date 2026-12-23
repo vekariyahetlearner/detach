@@ -13,16 +13,18 @@ import android.widget.LinearLayout
 import android.widget.NumberPicker
 import android.widget.Toast
 
-/** The same HH:MM:SS controls are used from Sessions and the home-screen widget. */
+/** Shared duration wheels for Focus and individual app blocks. */
 internal class FocusDurationPicker(activity: Activity, initialSeconds: Long) {
     private val ui = Ui(activity)
     private val changeListeners = mutableListOf<(Long) -> Unit>()
     private val wheels = listOf(
-        wheel(activity, "Hours", 23, (initialSeconds / 3600).toInt()),
+        wheel(activity, "Days", 99, (initialSeconds / 86400).toInt()),
+        wheel(activity, "Hours", 23, (initialSeconds / 3600 % 24).toInt()),
         wheel(activity, "Minutes", 59, (initialSeconds / 60 % 60).toInt()),
         wheel(activity, "Seconds", 59, (initialSeconds % 60).toInt()),
     )
-    val seconds: Long get() = wheels[0].value * 3600L + wheels[1].value * 60L + wheels[2].value
+    val seconds: Long get() = wheels[0].value * 86400L + wheels[1].value * 3600L +
+        wheels[2].value * 60L + wheels[3].value
     val view = LinearLayout(activity).apply {
         layoutDirection = View.LAYOUT_DIRECTION_LTR
         for (picker in wheels) {
@@ -60,13 +62,15 @@ internal class FocusDurationPicker(activity: Activity, initialSeconds: Long) {
     }
 
     companion object {
-        fun show(activity: Activity, onStart: (Long) -> Unit) {
+        fun show(activity: Activity, individual: Boolean = false, onStart: (Long) -> Unit) {
             val ui = Ui(activity)
             val picker = FocusDurationPicker(activity, FocusSession.lastDurationSeconds(activity))
             picker.view.setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(8))
-            val dialog = AlertDialog.Builder(activity).setTitle("Focus duration")
-                .setMessage("Selected apps and Detach’s Accessibility switch will be locked until the timer ends. You can add more blocked apps in Detach.")
-                .setView(picker.view).setNegativeButton("Cancel", null).setPositiveButton("Start Focus", null).create()
+            val dialog = AlertDialog.Builder(activity).setTitle(if (individual) "Block duration" else "Focus duration")
+                .setMessage(if (individual) "The block starts when you confirm. A longer existing block stays in effect."
+                    else "Selected apps stay restricted until the timer ends. You can add more apps during Focus.")
+                .setView(picker.view).setNegativeButton("Cancel", null)
+                .setPositiveButton(if (individual) "Block apps" else "Start Focus", null).create()
             dialog.setOnShowListener {
                 ui.style(dialog)
                 val start = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
@@ -106,7 +110,6 @@ internal object FocusEntry {
         FocusSession.startSeconds(activity, seconds)
         Pause.refreshNotification(activity)
         DetachService.refreshSettings()
-        FocusWidgetProvider.updateAll(activity)
         Toast.makeText(activity, "Focus started · ${FocusSession.remainingLabel(seconds * 1000)}", Toast.LENGTH_SHORT).show()
         if (activity !is MainActivity) activity.finish()
     }

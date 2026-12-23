@@ -16,7 +16,7 @@ Detach uses Android's **Accessibility** API, the same one screen readers use. An
 ### Why the Settings app?
 Only to show the **"Detach is protected"** panel when one of *Detach's own* pages opens there (its Accessibility page, App info, uninstall prompt). On every other Settings page Detach does nothing.
 
-Focus uses the foreground package name and window bounds to cover blocked apps. It locks the Accessibility switch on Detach’s own service page for the duration of the timer.
+Focus uses the foreground package name and window bounds to cover blocked apps. Protection for Detach’s own Accessibility switch runs independently of Focus. Emergency access and the privileged recovery broadcast reveal the switch for two minutes.
 
 ## What Detach does with what it sees
 

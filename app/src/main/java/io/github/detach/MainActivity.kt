@@ -270,7 +270,10 @@ class MainActivity : ThemedActivity() {
             root.postDelayed(pauseTick, (Pause.until(this) - System.currentTimeMillis()).coerceAtLeast(0) + 1000)
         }
         if (serviceEnabled() && !DetachService.isRunning) root.postDelayed(connectionTick, 1000)
-        if (FocusSession.active(this)) root.postDelayed(focusTick, 1000)
+        val focusLeft = FocusSession.remainingMs(this)
+        val nextBlock = settings.timedBlocks.values.minOrNull()?.minus(System.currentTimeMillis())
+        listOfNotNull(nextBlock, focusLeft.takeIf { it > 0 }?.let { if (page == Page.SESSIONS) minOf(it, 1000L) else it })
+            .minOrNull()?.let { root.postDelayed(focusTick, it.coerceAtLeast(1L)) }
         val breatherRemaining = Breather.remainingMs(this)
         val budget = BreatherBudget.status(this)
         val cooldownRemaining = budget?.cooldownRemainingMs ?: 0L
@@ -295,6 +298,8 @@ class MainActivity : ThemedActivity() {
                 root.addView(youtube().apply { tag = "youtube" })
                 root.addView(ui.space(10))
                 root.addView(blockedApps().apply { tag = "blocked-apps" })
+                root.addView(ui.space(10))
+                root.addView(timedApps().apply { tag = "timed-apps" })
                 root.addView(ui.space(10))
                 root.addView(blockedApps(permanent = true).apply { tag = "permanent-blocks" })
             }
@@ -467,6 +472,15 @@ class MainActivity : ThemedActivity() {
                 else "Block selected apps until the timer ends. You can add more apps during Focus."))
             addView(ui.space(12))
             addView(focusAppsRow())
+            if (Targets.INSTAGRAM in settings.focusBlockedPackages && Targets.INSTAGRAM !in settings.permanentlyBlockedPackages) {
+                val mode = if (settings.instagramChatOnly) "Chat only" else "Complete block"
+                if (Targets.INSTAGRAM in settings.blockedPackages || Targets.INSTAGRAM in settings.timedBlocks)
+                    addView(ui.note("A separate Instagram block takes priority over chat access."))
+                if (remaining > 0) addView(ui.note("Instagram · $mode"))
+                else addView(ui.secondary("Instagram · $mode · Edit") {
+                    PaymentAppPicker.instagramMode(this@MainActivity) { settings.instagramChatOnly = it; render() }
+                })
+            }
             if (remaining <= 0L) {
                 addView(ui.space(10))
                 addView(ui.primary("Set Focus duration") {
@@ -547,6 +561,45 @@ class MainActivity : ThemedActivity() {
             settings.ytShorts = it
             DetachService.refreshSettings()
         })
+    }
+
+    private fun timedApps() = ui.card().apply {
+        addView(cardHeading(R.drawable.ic_sessions, "Timed blocks", "Block apps independently of Focus while protection is on."))
+        val hidden = settings.permanentlyBlockedPackages
+        settings.timedBlocks.entries.sortedBy { it.value }.filterNot { it.key in hidden }.forEach { (pkg, end) ->
+            addView(ui.note("${applicationLabel(pkg)} · until ${java.text.DateFormat.getDateTimeInstance(
+                java.text.DateFormat.MEDIUM, java.text.DateFormat.MEDIUM).format(java.util.Date(end))}"))
+        }
+        addView(ui.space(12))
+        addView(ui.secondary("Set a timed block") {
+            requirePassword {
+                PaymentAppPicker.showTimed(this@MainActivity) { packages ->
+                    chooseBlockEnd { end ->
+                        if (settings.blockUntil(packages, end)) refreshBlocks() else toast("Choose a future time.")
+                    }
+                }
+            }
+        })
+    }
+
+    private fun chooseBlockEnd(save: (Long) -> Unit) {
+        AlertDialog.Builder(this).setTitle("Block apps until…")
+            .setItems(arrayOf("For a duration", "On a date and time")) { _, choice ->
+                if (choice == 0) FocusDurationPicker.show(this, individual = true) { save(System.currentTimeMillis() + it * 1000L) }
+                else {
+                    val now = java.time.LocalDateTime.now()
+                    android.app.DatePickerDialog(this, { _, year, month, day ->
+                        android.app.TimePickerDialog(this, { _, hour, minute ->
+                            val target = java.time.LocalDateTime.of(year, month + 1, day, hour, minute)
+                            val local = target.atZone(java.time.ZoneId.systemDefault())
+                            if (local.toLocalDateTime() != target) toast("That time doesn’t exist on this date.")
+                            else save(local.toInstant().toEpochMilli())
+                        }, now.hour, now.minute, android.text.format.DateFormat.is24HourFormat(this)).show()
+                    }, now.year, now.monthValue - 1, now.dayOfMonth).apply {
+                        datePicker.minDate = System.currentTimeMillis()
+                    }.show()
+                }
+            }.setNegativeButton("Cancel", null).show().also { ui.style(it) }
     }
 
     private fun blockedApps(permanent: Boolean = false) = ui.card().apply {
@@ -752,7 +805,7 @@ class MainActivity : ThemedActivity() {
             addView(ui.quiet("Remove") { removePassword() })
         })
         addView(disclosure("lock-info", "How protection works") {
-            addView(ui.note("Detach protects its system settings from being switched off, force-stopped, cleared or uninstalled. Once your daily breather allowance is exhausted, those pages stay locked until the allowance resets. Otherwise unlocking uses your password or fingerprint, or a 30-second wait if neither is available. Changing or removing a password always requires the current password."))
+            addView(ui.note("Detach’s Accessibility switch stays protected while the service runs. Use Emergency access to reveal the switch for two minutes. App info and uninstall stay locked after your daily breather allowance runs out until it resets. Otherwise unlocking uses your password or fingerprint, or a 30-second wait if neither is available. Changing or removing a password always requires the current password."))
         })
     }
 

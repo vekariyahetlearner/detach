@@ -38,7 +38,7 @@ class FocusWidgetTest {
             val ui = Ui(themed)
             for ((dpWidth, dpHeight) in sizes) {
                 val layout = FocusWidgetProvider.layoutFor(dpWidth, dpHeight)
-                val widget = FocusWidgetProvider.views(themed, 1, layout, "23:59:59").apply(themed, null)
+                val widget = FocusWidgetProvider.views(themed, 1, layout, "99:23:59:59").apply(themed, null)
                 val width = ui.dp(dpWidth)
                 val height = ui.dp(dpHeight)
                 widget.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
@@ -54,20 +54,33 @@ class FocusWidgetTest {
                     assertTrue("Label has usable space", label.width > 0 && label.height > 0)
                     assertEquals(0, label.layout.getEllipsisCount(0))
                 }
-                if (layout != FocusWidgetProvider.Layout.COMPACT) {
-                    assertEquals("23:59:59", root.findViewById<TextView>(R.id.focus_widget_time).text.toString())
-                }
+                assertEquals("99:23:59:59", root.findViewById<TextView>(R.id.focus_widget_time).text.toString())
                 assertEquals(layout == FocusWidgetProvider.Layout.PANEL, root.findViewById<View>(R.id.focus_widget_start) != null)
             }
         }
     }
 
+    @Test fun `multi day countdown uses the running deadline and returns to idle on expiry`() {
+        FocusSession.startSeconds(context, 90061)
+        assertEquals("01d 01:01:01", FocusSession.durationText(FocusSession.lastDurationSeconds(context)))
+        val left = FocusSession.remainingMs(context)
+        val widget = FocusWidgetProvider.countdown(context, 12, left).apply(context, null)
+        val clock = widget.findViewById<android.widget.Chronometer>(R.id.focus_widget_time)
+        assertTrue(clock.isCountDown)
+        assertEquals("01:0%s", clock.format)
+        assertEquals("00:00:%s", FocusWidgetProvider.clockFormat(3599000))
+        assertEquals("00:00:25:00", FocusWidgetProvider.widgetTime(1500))
+        assertTrue(kotlin.math.abs(clock.base - android.os.SystemClock.elapsedRealtime() - left % 86400000) < 1000)
+        FocusSession.end(context)
+        assertFalse(FocusSession.active(context))
+    }
+
     @Test fun `editing and quick start have distinct internal intents`() {
         val layout = FocusWidgetProvider.Layout.PANEL
-        val widget = FocusWidgetProvider.views(context, 17, layout, "00:02:03").apply(context, null)
+        val widget = FocusWidgetProvider.views(context, 17, layout, "00:00:02:03").apply(context, null)
         val time = widget.findViewById<View>(R.id.focus_widget_time)
         val start = widget.findViewById<View>(R.id.focus_widget_start)
-        assertEquals("Change Focus duration, 00:02:03", time.contentDescription)
+        assertEquals("Change Focus duration, 00:00:02:03", time.contentDescription)
         assertTrue(time.performClick())
         val chooseIntent = shadowOf(context).nextStartedActivity
         assertEquals(FocusWidgetActivity.CHOOSE_DURATION, chooseIntent?.action)
@@ -83,9 +96,9 @@ class FocusWidgetTest {
         val intent = Intent(context, FocusWidgetActivity::class.java).setAction(FocusWidgetActivity.CHOOSE_DURATION)
         val activity = Robolectric.buildActivity(FocusWidgetActivity::class.java, intent).setup().get()
         val wheels = flatten(activity.window.decorView).filterIsInstance<NumberPicker>()
-        assertEquals(listOf("Hours", "Minutes", "Seconds"), wheels.map { it.contentDescription })
-        assertEquals(listOf(1, 2, 3), wheels.map { it.value })
-        assertTrue(flatten(activity.window.decorView).filterIsInstance<TextView>().any { it.text == "01:02:03" })
+        assertEquals(listOf("Days", "Hours", "Minutes", "Seconds"), wheels.map { it.contentDescription })
+        assertEquals(listOf(0, 1, 2, 3), wheels.map { it.value })
+        assertTrue(flatten(activity.window.decorView).filterIsInstance<TextView>().any { it.text == "00:01:02:03" })
         assertFalse(FocusSession.active(context))
     }
 

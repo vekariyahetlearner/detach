@@ -33,6 +33,22 @@ class DetachService : AccessibilityService() {
     private lateinit var yt: YouTubeRules
     private lateinit var cover: FeedCover
     private lateinit var guard: GuardOverlay
+    private val switchAccess = SwitchAccess()
+    private val checkSwitch = Runnable { if (!pausing) requestEval(immediate = true) }
+
+    private fun showSwitch() {
+        main.removeCallbacks(checkSwitch)
+        main.postDelayed(checkSwitch, SwitchAccess.WINDOW)
+        requestEval(immediate = true)
+    }
+
+    private val recoveryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (pausing || intent.action != SwitchAccess.RECOVER) return
+            switchAccess.recover()
+            showSwitch()
+        }
+    }
     private lateinit var lock: Lock
     private val coverState = CoverState()
     private val coverRevision = AtomicLong()
@@ -89,12 +105,23 @@ class DetachService : AccessibilityService() {
             if (pausing) return
             val left = FocusSession.remainingMs(this@DetachService)
             if (left > 0L) {
-                val seconds = (left + 999L) / 1_000L
+                val seconds = left / 1_000L
                 if (seconds != lastFocusCountdownSecond) {
+                    if (lastFocusCountdownSecond < 0 || seconds / 3600 != lastFocusCountdownSecond / 3600) {
+                        main.post { FocusWidgetProvider.updateAll(this@DetachService) }
+                    }
                     lastFocusCountdownSecond = seconds
-                    main.post { if (cover.isShowing) cover.updateRemaining(FocusSession.remainingMs(this@DetachService)) }
+                    main.post {
+                        if (cover.isShowing && coverPackage in settings.focusBlockedPackages && !(
+                            coverPackage == Targets.INSTAGRAM && settings.chatFocus))
+                            cover.updateRemaining(FocusSession.remainingMs(this@DetachService))
+                    }
                 }
-                if (!coverOn && foreground() in settings.focusBlockedPackages) requestEval(immediate = true)
+                if (!coverOn) {
+                    val pkg = foreground()
+                    if (pkg in settings.focusBlockedPackages && !(pkg == Targets.INSTAGRAM && settings.chatFocus))
+                        requestEval(immediate = true)
+                }
                 worker.postDelayed(this, minOf(left, WATCHDOG_MS))
             } else main.post {
                 if (!pausing) {
@@ -104,6 +131,15 @@ class DetachService : AccessibilityService() {
                     requestEval(immediate = true)
                 }
             }
+        }
+    }
+
+    private val clockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (pausing) return
+            updateEventFilter()
+            Pause.refreshNotification(context)
+            requestEval(immediate = true)
         }
     }
 
@@ -143,9 +179,20 @@ class DetachService : AccessibilityService() {
         yt = YouTubeRules(settings, health) { Breather.activeFeatures(this) }
         cover = FeedCover(this, onBackToStories = { backToStories() }, onBackToSearch = { backToSearch() })
         lock = Lock(this)
-        guard = GuardOverlay(this, onUnlock = { openUnlock() }, onGoBack = { leaveProtectedPage() })
+        guard = GuardOverlay(this, onUnlock = { openUnlock() }, onGoBack = { leaveProtectedPage() },
+            onSwitchAccess = { showSwitch() }, access = switchAccess)
         thread = HandlerThread("detach").also { it.start() }
         worker = Handler(thread.looper)
+        val recovery = IntentFilter(SwitchAccess.RECOVER)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(recoveryReceiver, recovery, android.Manifest.permission.DUMP, null, RECEIVER_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(recoveryReceiver, recovery, android.Manifest.permission.DUMP, null)
+        }
+        registerReceiver(clockReceiver, IntentFilter(Intent.ACTION_TIME_CHANGED).apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+        })
         updateEventFilter()
 
         if (BuildConfig.DEBUG) {
@@ -229,7 +276,18 @@ class DetachService : AccessibilityService() {
         if (::thread.isInitialized) thread.quitSafely()
     }
 
+    private val timedExpiry = Runnable {
+        if (!pausing) {
+            updateEventFilter()
+            requestEval(immediate = true)
+        }
+    }
+
     private fun updateEventFilter() {
+        main.removeCallbacks(timedExpiry)
+        settings.timedBlocks.values.minOrNull()?.let { end ->
+            main.postDelayed(timedExpiry, (end - System.currentTimeMillis()).coerceAtLeast(1L))
+        }
         worker.removeCallbacks(focusWatchdog)
         val left = FocusSession.remainingMs(this)
         if (left > 0L) worker.postDelayed(focusWatchdog, minOf(left, WATCHDOG_MS))
@@ -381,9 +439,11 @@ class DetachService : AccessibilityService() {
             pending = null
             ig.reset()
             val snap = Snap(root, w, h)
-            val focusLocked = FocusSession.active(this) && Guard.isDetachAccessibilityPage(snap)
-            if (focusLocked || Guard.isProtectedScreen(snap) && (BreatherBudget.restrictionsLocked(this) || !Guard.isGranted())) {
-                showGuard(pkg!!, win, focusLocked)
+            val switchPage = Guard.isDetachAccessibilityPage(snap)
+            val locked = if (switchPage) !switchAccess.granted()
+                else Guard.isProtectedScreen(snap) && (BreatherBudget.restrictionsLocked(this) || !Guard.isGranted())
+            if (locked) {
+                showGuard(pkg!!, win, switchPage)
             } else hideGuard()
             return
         }
@@ -393,7 +453,7 @@ class DetachService : AccessibilityService() {
         val now = SystemClock.uptimeMillis()
         val loading = snap.all.asSequence().drop(1).none { it.onScreen && (it.id != null || it.label().isNotBlank() || it.clickable) }
         if (pkg != Targets.INSTAGRAM) ig.reset()
-        val protectionEnabled = if (pkg == Targets.INSTAGRAM) settings.igEnabled else settings.ytShorts
+        val protectionEnabled = if (pkg == Targets.INSTAGRAM) settings.igEnabled || settings.chatFocus else settings.ytShorts
         val d = if (loading && protectionEnabled) Decision.NONE else if (pkg == Targets.INSTAGRAM) {
             ig.evaluate(snap, now)
         } else {
@@ -478,7 +538,7 @@ class DetachService : AccessibilityService() {
         if (!ok && foreground() == Targets.INSTAGRAM) performGlobalAction(GLOBAL_ACTION_BACK)
     }
 
-    private fun messagesAllowed() = settings.igMessages || Breather.allows(this, Breather.Feature.IG_DMS)
+    private fun messagesAllowed() = settings.chatFocus || settings.igMessages || Breather.allows(this, Breather.Feature.IG_DMS)
 
     /** "Back to stories" on the cover: re-tapping Home makes Instagram scroll to the top. */
     private fun backToStories() {
@@ -510,7 +570,7 @@ class DetachService : AccessibilityService() {
         }
     }
 
-    private fun showGuard(pkg: String, win: Rect, focusLocked: Boolean) {
+    private fun showGuard(pkg: String, win: Rect, switchPage: Boolean) {
         if (pausing) return
         val first = !guardOn
         guardOn = true
@@ -538,11 +598,11 @@ class DetachService : AccessibilityService() {
                 return@post
             }
             if (pausing || revision != guardRevision.get()) return@post
-            if (focusLocked && !FocusSession.active(this)) {
+            if (switchPage && switchAccess.granted()) {
                 requestEval(immediate = true)
                 return@post
             }
-            guard.show(pw, bio, window, BreatherBudget.restrictionsLocked(this), focusLocked)
+            guard.show(pw, bio, window, BreatherBudget.restrictionsLocked(this), switchPage)
         }
         if (first && !coverOn) worker.postDelayed(watchdog, WATCHDOG_MS)
         if (first) health.lastAction("protected Detach's settings page")
@@ -559,7 +619,7 @@ class DetachService : AccessibilityService() {
     private fun openUnlock() {
         if (pausing || foreground() !in Targets.GUARDED) return
         val root = rootInActiveWindow
-        if (FocusSession.active(this) && root != null && Guard.isDetachAccessibilityPage(
+        if (root != null && Guard.isDetachAccessibilityPage(
                 Snap(root, screenSize().first, screenSize().second))) {
             requestEval(immediate = true)
             return
@@ -751,6 +811,8 @@ class DetachService : AccessibilityService() {
         // (During a pause this leaves the "paused until…" notification alone.)
         Pause.refreshNotification(this)
         runCatching { unregisterReceiver(inspectReceiver) }
+        runCatching { unregisterReceiver(clockReceiver) }
+        runCatching { unregisterReceiver(recoveryReceiver) }
         super.onDestroy()
     }
 }

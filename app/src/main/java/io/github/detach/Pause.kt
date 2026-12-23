@@ -355,6 +355,7 @@ object Pause {
 
     fun refreshNotification(context: Context) {
         runCatching { StatusNotifications.refresh(context) }
+        runCatching { FocusWidgetProvider.updateAll(context) }
     }
 }
 

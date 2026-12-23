@@ -3,7 +3,7 @@
 Detach isn't on the Play Store, so it's installed from an APK file. There are two ways:
 
 - **Option A: open the APK on the phone.** Easiest, but Google Play Protect may block it (see below).
-- **Option B: install from a computer over USB.** Always works, and skips Android's extra "restricted settings" step.
+- **Option B: install from a computer over USB.** Useful for diagnosing installation errors on a device you control.
 
 Requires **Android 9 or newer**.
 
@@ -11,25 +11,19 @@ Requires **Android 9 or newer**.
 
 ## Option A: open the APK on the phone
 
-1. Copy `Detach-<version>.apk` to the phone (WhatsApp, Telegram, Google Drive, a USB cable…) and tap it.
+1. Download the APK from [GitHub Releases](https://github.com/vekariyahetlearner/detach/releases/latest) and open it. The source archives and checksum are not installers.
 2. If Android asks, allow that app (Files, Chrome, WhatsApp…) to **install unknown apps**.
 3. Tap **Install**.
 
 ### If Play Protect says "App blocked" or "Unsafe app blocked"
 
-In **India** (and some other countries), Google's *enhanced fraud protection* automatically blocks apps that use **Accessibility** when they're installed from a browser, messaging app or file manager. Fake bank and loan apps abuse that same permission. The block is about the **type of permission**, not about Detach specifically, so a scan result won't change it.
-
-What to do:
-- **Use Option B** (recommended).
-- If Play Protect offers **"Send app for security check"**, it's fine to send it. The APK contains no personal data or secrets. Just don't expect it to lift this block.
-
-Some people temporarily turn off Play Protect to install. We don't recommend it unless you understand the trade-off, because Play Protect also guards against real scam apps.
+Keep Play Protect enabled. Check the source and file checksum, review the [permissions](PRIVACY.md), and request a security scan if offered. Device management or regional security policies can prevent installation.
 
 ---
 
 ## Option B: install from a computer over USB
 
-This uses Android's developer tool `adb`. Installs through `adb` aren't blocked by Play Protect, and they don't need "Allow restricted settings".
+This uses Android's developer tool `adb`. Android may still require approval. If installation fails, keep the exact error code for [troubleshooting](#troubleshooting).
 
 ### 1. On the phone: turn on USB debugging
 1. **Settings → About phone** → tap **Build number** 7 times, until it says you're a developer.
@@ -45,14 +39,14 @@ This uses Android's developer tool `adb`. Installs through `adb` aren't blocked 
 
    **Linux / macOS**
    ```sh
-   ./scripts/install-usb.sh Detach-<version>.apk
+   ./scripts/install-usb.sh Detach-0.7.0.apk
    ```
    **Windows** (put `adb.exe` next to the script, or add it to PATH)
    ```bat
-   scripts\install-usb.bat Detach-<version>.apk
+   scripts\install-usb.bat Detach-0.7.0.apk
    ```
 
-   Or by hand: `adb install -r Detach-<version>.apk`
+   Or by hand: `adb install -r Detach-0.7.0.apk`
 
 3. **Optional:** let your explicit **Resume** tap restore protection without a separate Settings step. Installation scripts do not grant this powerful permission. Only run this if you want one-tap Resume:
 
@@ -71,7 +65,7 @@ Open **Detach**. Until it's switched on, it shows setup guidance:
 
 1. **Turn on Detach.** Tap **Open Accessibility** → find **Detach** (sometimes under *Downloaded apps* or *Installed apps*) → switch on **Use Detach** → **Allow**.
    Android shows a strong warning that the app can "view and control the screen". That's standard for every Accessibility app. Detach only looks at Instagram, YouTube and its own Settings pages; see [PRIVACY.md](PRIVACY.md).
-2. **If Android says "Restricted setting"** (Android 13+, Option A only): tap **Open App info** in Detach → tap **⋮** (top right) → **Allow restricted settings** → confirm. Then do step 1 again.
+2. **If Android says "Restricted setting"** (Android 13+): tap **Open App info** in Detach → tap **⋮** (top right) → **Allow restricted settings** → confirm. Then do step 1 again.
    On some phones this menu item only appears *after* you've seen the "Restricted setting" message once.
 3. **Allow notifications (optional).** Used for silent protection status, payment reminders and compatibility diagnostics.
 
@@ -118,11 +112,21 @@ Because of the protection screen, uninstalling Detach takes one extra step:
 
 Forgot the password? From a computer: `adb uninstall io.github.detach`.
 
+## Verify a download
+
+Download the APK and its matching `.sha256` file into the same directory. On Linux run `sha256sum -c Detach-0.7.0.apk.sha256`. On Windows run `Get-FileHash .\Detach-0.7.0.apk` in PowerShell and compare the result with the checksum file. If they differ, discard the file.
+
+The public release certificate SHA-256 is `9a5a877f8d008d76387a5088a80285c72ed06b52dfb21de7f59f080328a8ca80`. With Android SDK Build Tools, run `apksigner verify --print-certs Detach-0.7.0.apk` to check it.
+
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| "App blocked" by Play Protect | Use [Option B](#option-b-install-from-a-computer-over-usb). |
+| App not installed or invalid package | Check Android 9 or newer, free storage and the APK download. Compare its SHA-256 with the release checksum. |
+| Package conflict or `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Check for a debug build, older signing key or another profile using a different build. Use a matching signed update to retain data. Uninstalling erases local settings and blocks. |
+| `INSTALL_FAILED_VERSION_DOWNGRADE` | Install a release with an equal or higher version code. |
+| `INSTALL_FAILED_USER_RESTRICTED` or Play Protect warning | Review the installer permission and any device policies. Keep security protections enabled. |
+| `INSTALL_FAILED_INSUFFICIENT_STORAGE` | Free internal storage and retry. |
 | "Use Detach" is greyed out / "Restricted setting" | Setup step 2: App info → ⋮ → Allow restricted settings. |
 | Detach's badge says **Off** after a while | Your phone stopped it. Turn it back on in Accessibility, and set battery to **Unrestricted** (see above). Using **Force stop** on Detach also turns its Accessibility off. |
 | The feed or Reels show again after an Instagram update | Open Detach → **Diagnostics**. If items say "not yet" or show old times, the layout changed. Report it (see [SECURITY.md](../SECURITY.md#reporting)) or update the rules ([MAINTAINING.md](MAINTAINING.md)). |

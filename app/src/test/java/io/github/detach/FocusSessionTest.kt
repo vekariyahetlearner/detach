@@ -29,6 +29,19 @@ class FocusSessionTest {
         assertFalse(FocusSession.active(context))
     }
 
+    @Test fun `timed blocks expire independently and cannot shorten a longer block`() {
+        val settings = Settings(context)
+        val now = System.currentTimeMillis()
+        assertFalse(settings.blockUntil(setOf("example.first"), now - 1))
+        assertTrue(settings.blockUntil(setOf("example.first"), now + 60000))
+        assertTrue(settings.blockUntil(setOf("example.first", "example.second"), now + 5000))
+        assertEquals(now + 60000, Settings(context).timedBlocks["example.first"])
+        // Deadlines use wall time, independent of Android's uptime clock.
+        context.getSharedPreferences("timed_blocks", Context.MODE_PRIVATE).edit()
+            .putLong("example.second", now - 1).commit()
+        assertEquals(setOf("example.first"), Settings(context).enforcedBlockedPackages)
+    }
+
     @Test fun `previously allowed apps never become Focus blocks`() {
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
             .putStringSet("focus_allowed_packages", setOf("com.whatsapp")).commit()

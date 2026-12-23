@@ -43,7 +43,7 @@ class FocusWidgetActivity : ThemedActivity() {
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
             addView(ui.space(12))
-            addView(ui.note("Selected apps and Detach’s Accessibility switch will be locked until the timer ends. You can add more blocked apps in Detach."))
+            addView(ui.note("Selected apps will stay restricted until the timer ends. You can add more blocked apps in Detach."))
             addView(preview)
             addView(duration.view)
             addView(ui.space(16))
@@ -51,7 +51,7 @@ class FocusWidgetActivity : ThemedActivity() {
             addView(ui.quiet("Cancel") { finish() })
         }
         duration.onChange {
-            preview.text = FocusSession.durationText(it)
+            preview.text = FocusWidgetProvider.widgetTime(it)
             start.isEnabled = it > 0L
         }
         ui.dialogPage(this, ScrollView(this).apply { addView(content) })

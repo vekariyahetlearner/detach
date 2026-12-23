@@ -27,6 +27,29 @@ class InstagramRulesTest {
         return InstagramRules(s, Health(ctx))
     }
 
+    @Test fun `chat Focus permits a shared reel but rejects scrolling even with filters off`() {
+        val r = rules()
+        val s = Settings(ctx)
+        s.igEnabled = false
+        s.igMessages = false
+        s.igReelsTab = false
+        s.instagramChatOnly = true
+        s.focusBlockedPackages = setOf(Targets.INSTAGRAM)
+        FocusSession.start(ctx, 1)
+        assertFalse(Targets.INSTAGRAM in s.enforcedBlockedPackages)
+        assertTrue(r.evaluate(instagram().igTabs("feed_tab").igHomeHeader().igFeedPost().snap(), 0).action is Action.ToDms)
+        assertNull(r.evaluate(instagram().igDmThread().snap(), 1000).action)
+        val shared = instagram().igReelViewer("friend").snap()
+        assertNull(r.evaluate(shared, 2000).action)
+        r.onClipsScrolled(4000)
+        assertTrue(r.evaluate(shared, 4100).action is Action.Back)
+        FocusSession.end(ctx)
+        assertFalse(s.igEnabled)
+        s.instagramChatOnly = false
+        FocusSession.start(ctx, 1)
+        assertTrue(Targets.INSTAGRAM in s.enforcedBlockedPackages)
+    }
+
     // ---- home feed ----
 
     @Test fun `home feed is covered below the Stories row`() {

@@ -9,11 +9,11 @@
     android:padding="4dp">
 
     <ImageView
-        android:layout_width="28dp"
-        android:layout_height="28dp"
+        android:layout_width="17dp"
+        android:layout_height="17dp"
         android:background="@drawable/widget_focus_action"
         android:importantForAccessibility="no"
-        android:padding="5dp"
+        android:padding="2dp"
         android:src="@drawable/ic_sessions"
         android:tint="@color/ink" />
 
@@ -21,7 +21,7 @@
         android:id="@+id/focus_widget_label"
         android:layout_width="match_parent"
         android:layout_height="16dp"
-        android:layout_marginTop="3dp"
+        android:layout_marginTop="1dp"
         android:autoSizeMaxTextSize="12sp"
         android:autoSizeMinTextSize="8sp"
         android:autoSizeStepGranularity="1sp"
@@ -33,4 +33,18 @@
         android:maxLines="1"
         android:text="@string/focus_widget_title"
         android:textColor="@color/ink" />
+    <TextView
+        android:id="@id/focus_widget_time"
+        android:layout_width="match_parent"
+        android:layout_height="14dp"
+        android:autoSizeMaxTextSize="12sp"
+        android:autoSizeMinTextSize="5dp"
+        android:autoSizeStepGranularity="1dp"
+        android:autoSizeTextType="uniform"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/focus_widget_default_time"
+        android:textColor="@color/ink"
+        android:textDirection="ltr" />
 </LinearLayout>

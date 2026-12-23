@@ -1,117 +1,70 @@
-# Detach
+<div align="center">
+  <img src="docs/detach.svg" width="92" alt="Detach open door logo">
+  <h1>Detach</h1>
+  <p>Keep the conversations. Skip the endless scroll.</p>
+  <p>
+    <a href="https://github.com/vekariyahetlearner/detach/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/vekariyahetlearner/detach?style=flat-square&amp;color=24745e"></a>
+    <img alt="Android 9 and newer" src="https://img.shields.io/badge/Android-9%2B-24745e?style=flat-square">
+    <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-645093?style=flat-square"></a>
+  </p>
+  <p>
+    <strong><a href="https://github.com/vekariyahetlearner/detach/releases/download/v0.7.0/Detach-0.7.0.apk">Download APK · v0.7.0</a></strong>
+    &nbsp; · &nbsp; <a href="https://github.com/vekariyahetlearner/detach/releases/download/v0.7.0/Detach-0.7.0.apk.sha256">SHA-256</a>
+    &nbsp; · &nbsp; <a href="docs/INSTALL.md">Installation guide</a>
+    &nbsp; · &nbsp; <a href="CHANGELOG.md">Changelog</a>
+  </p>
+</div>
 
-**Use Instagram and YouTube without the endless scrolling.**
+Detach works with the official Instagram and YouTube apps. Read a message, watch a video a friend sent, or post a story without getting pulled into a feed. No root, extra account, or modified social app is required.
 
-Detach is a small Android app that works with the **official** Instagram and YouTube apps. It hides the parts designed to keep you scrolling and keeps the parts you actually need: messages, stories from friends, posting, and normal videos.
+## Get started
 
-- No root, no modified Instagram, no login.
-- No internet permission. It can't send anything anywhere.
-- Free and open source (MIT).
+1. Download **Detach-0.7.0.apk** from [GitHub Releases](https://github.com/vekariyahetlearner/detach/releases/latest) on a device running Android 9 or newer. Choose the APK under **Assets**.
+2. Open the file and tap **Install** or **Update**. Keep the existing app installed when updating from a public 0.6.x release.
+3. Open Detach and enable **Accessibility → Detach → Use Detach**. Review [what the service can see](docs/PRIVACY.md) before granting access.
+4. Choose your filters in **Limits** or start a timed block in **Sessions**.
 
----
+> [!IMPORTANT]
+> If Android says **App not installed**, keep your data intact while you [check the cause](docs/INSTALL.md#troubleshooting). Debug builds and releases signed with a different key cannot update each other.
 
-## What it does
+## What you can control
 
-### Instagram
+| Feature | How it works |
+| --- | --- |
+| **Instagram** | Hide the home feed, Explore grid and Reels tab. Keep messages, stories, posting and profile controls available. |
+| **YouTube** | Block Shorts while keeping regular videos and subscriptions. |
+| **Focus** | Choose apps, set a timer up to 99 days, 23 hours, 59 minutes and 59 seconds, and track it from the home screen. Add apps during a session. Saved selections stay locked until it ends. |
+| **Instagram during Focus** | Choose **Chat only** for DMs and shared reels without scrolling, or **Complete block** to cover the entire app. Separate app blocks take priority. |
+| **App limits** | Block an app for a duration, until a date and time, or permanently. |
+| **Breather** | Take a short break from social filters without changing your saved rules. |
+| **Payment pause** | Temporarily stop the service for payment apps that reject Accessibility. All blocking stops during a pause. [Review resume options](docs/automatic-payment-resume.md). |
 
-| Part of Instagram | With Detach |
-|---|---|
-| Stories row (top of Home) | ✅ Works normally |
-| Home feed (posts under the stories) | 🚫 Covered |
-| Reels tab | 🚫 Sends you to your DMs |
-| Reels someone **sends you in a DM** | ✅ Plays. Swipe to the next (suggested) reel and you go back to the chat |
-| Search | ✅ Find accounts. 🚫 The Explore grid and reel/post grids in results are covered |
-| Other people's profiles | ✅ Name, bio, Follow/Message buttons. 🚫 Their posts/reels grid is covered |
-| DMs, notifications | ✅ Normal |
-| Your own profile, settings, switching between accounts | ✅ Normal |
-| Posting posts, stories, reels | ✅ Normal |
+## Privacy and recovery
 
-### YouTube
+Detach has **no internet permission**. Filters run on your phone. The Accessibility service inspects supported social screens and relevant system pages. App blocking and payment detection use package names. Optional Usage Access monitoring during payment pauses is [explained here](docs/PRIVACY.md).
 
-| Part of YouTube | With Detach |
-|---|---|
-| Shorts (Shorts tab, Shorts on Home, in search, on channels) | 🚫 Blocked: you're sent back |
-| Normal videos, Home, Subscriptions, You | ✅ Normal |
+While the service runs, its own Accessibility switch is protected. Tap **Emergency access** and confirm **Show switch for 2 minutes** to reach it. [Recovery instructions](docs/USING.md#detach-is-protected) include the ADB option. Password and fingerprint controls for other settings are separate.
 
-Every item can be switched on or off in the app. Instagram's blocks can be switched individually.
+Screen detection can change with app updates, language and device software. Focus is a self-control tool. Safe mode, stopping the service or uninstalling the app can interrupt protection.
 
-### Password lock and "Detach is protected"
+## Build and test
 
-- An **optional password** protects every switch in the app. It's needed to turn Instagram or YouTube blocking on or off, and for each Instagram option. If the phone has a **fingerprint** enrolled, that unlocks the switches too.
-- If someone opens Detach's page in **Accessibility settings**, its **App info** page (Force stop, Uninstall, Clear storage) or its **uninstall prompt**, a full-screen **"Detach is protected"** panel covers it. Getting past it needs your fingerprint or the password, or a 30-second wait if the phone has neither. After that, there are 2 minutes to make the change.
-
-This slows down impulsive decisions. It isn't meant to be unbreakable: see [Limitations](#limitations).
-
-### Pause for payments
-
-**Auto-pause** switches off Detach's accessibility service and removes its overlays when a selected payment app opens. Google Pay India, PhonePe, Paytm and BHIM are selected by default; choose other banking apps in Detach. Detection checks the foreground package name, never payment-screen content. A manual pause is also available in the app and through the notification's payment-pause action.
-
-The configured 1–60 minutes (default 5) sets an **automatic resume timer** when the optional [one-time USB grant](docs/INSTALL.md#optional-let-detach-turn-itself-back-on-after-a-pause) is present; otherwise it is a reminder to resume in Accessibility settings. Timer-only mode has no app monitor and cannot know whether banking has finished. An already-blocked payment app may need to be reopened after Detach switches off.
-
-**Optional app detection** can resume sooner when Instagram or YouTube opens. It is off by default and requires an explicit disclosure, Usage Access and the USB grant. During a payment pause only, a lightweight local foreground service checks recent app-package events about every two seconds while unlocked; it reads no screen content, keeps no usage history, uses no wake lock, and stops after resume. Android/OEM scheduling can delay or prevent detection. See [automatic payment resume](docs/automatic-payment-resume.md) for bounds and banking limitations.
-
-**Take a breather** unblocks Instagram and YouTube for 1–60 minutes, picked on a native number wheel, after password or biometric authentication. A short animation confirms the start. Permanent controls and Settings protection stay unchanged. End it early or let it expire; reboot, process restart or invalid timing state ends it safely. The app chooser shows local app names and logos, and controls have distinct light/dark enabled, disabled and on/off states.
-
-**Safety tradeoff:** opening any selected payment app can trigger a pause without a password. While paused, Instagram/YouTube and disabling or uninstalling Detach are unrestricted. Auto-pause is not tamper-proof banking detection or parental control.
-
----
-
-## Install
-
-**→ Step-by-step guide: [docs/INSTALL.md](docs/INSTALL.md)**
-
-**Download:** [Detach 0.6.2 APK](https://github.com/vekariyahetlearner/detach/releases/download/v0.6.2/Detach-0.6.2.apk) · [SHA-256 checksum](https://github.com/vekariyahetlearner/detach/releases/download/v0.6.2/Detach-0.6.2.apk.sha256)
-
-Short version:
-1. Get `Detach-<version>.apk` and install it.
-   - In India and a few other countries, Google Play Protect blocks installing apps that use Accessibility when they come from WhatsApp, a browser or a file manager. If that happens, use the [USB install](docs/INSTALL.md#option-b-install-from-a-computer-over-usb) instead.
-2. Open Detach and follow the setup guidance: turn on **Use Detach** in Accessibility. On Android 13 or newer you may first need **Allow restricted settings**.
-
-Requires Android 9 or newer.
-
----
-
-## Privacy in one paragraph
-
-Detach has **no internet permission**, so Android won't let it connect to anything. It only looks at **Instagram, YouTube and Detach's own Settings pages**. When any other app is in front (UPI, banking, messages…), it only notes that "another app is in front" and steps aside; it never reads that app's screen. It stores your switches, a salted hash of your password (never the password itself), and a few timestamps for the health check. That's all. Details: [docs/PRIVACY.md](docs/PRIVACY.md).
-
-## Security
-
-An independent review checked battery use, hijacking and data leaks, and remote code execution. Its findings and fixes, the threat model, and how to report a problem are in **[SECURITY.md](SECURITY.md)**.
-
-## Limitations
-
-- **Instagram and YouTube updates can break detection.** Detach recognises each screen in at least two ways (internal view IDs, plus labels or layout), so one changed detail usually doesn't break it. If an update does break it, the app's **Diagnostics** section shows it, and you get a notification. See [docs/MAINTAINING.md](docs/MAINTAINING.md) for how to fix the rules.
-- **Language:** most detection uses Instagram's and YouTube's internal view IDs, which don't change with the phone's language, and the Settings protection has a layout-based fallback. Some backups, though, match English labels: the "Edit profile" check that recognises *your own* profile, and YouTube's Shorts *tab* shortcut. On a phone set to another language those backups do nothing. It's tested in English only.
-- **While paused, Detach is off until you explicitly resume.** Nothing is blocked or protected. Opening a selected payment app deliberately bypasses the password/anti-distraction barrier; the reminder does not end that bypass automatically.
-- **The protection can be bypassed** by booting into safe mode, by a computer with USB debugging, or by a factory reset. It's a speed bump for willpower, not parental-control software.
-- **Phones:** tested on one phone so far. The Settings protection covers standard Android Settings (Pixel, Motorola and others) and the Google, Samsung and Xiaomi uninstall prompts.
-
-## Documentation
-
-| Doc | For |
-|---|---|
-| [docs/INSTALL.md](docs/INSTALL.md) | Installing and setting up, including the Play Protect block and the USB install |
-| [docs/USING.md](docs/USING.md) | Every switch, the password, the protection screen, Diagnostics, uninstalling, FAQ |
-| [docs/PRIVACY.md](docs/PRIVACY.md) | Exactly what Detach can see, store and do |
-| [SECURITY.md](SECURITY.md) | Threat model, audit results, reporting issues |
-| [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) | Architecture and source tour |
-| [docs/MAINTAINING.md](docs/MAINTAINING.md) | Building, signing, releasing, updating the detection rules |
-| [CHANGELOG.md](CHANGELOG.md) | Version history |
-
-## Build from source
+Use JDK 17 or 21 and Android SDK platform 35. Set `ANDROID_HOME` to your SDK directory.
 
 ```sh
-git clone https://github.com/vekariyahetlearner/detach.git && cd detach
-echo "sdk.dir=$HOME/Android/Sdk" > local.properties   # path to your Android SDK
-./gradlew assembleDebug                                 # → app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest                             # the test suite; no phone needed
+git clone https://github.com/vekariyahetlearner/detach.git
+cd detach
+./gradlew testDebugUnitTest assembleDebug
 ```
 
-Needs JDK 17 and Android SDK platform 35. The tests cover the blocking rules, hostile on-screen text, the password, the pause and what the installed app exposes; see [docs/MAINTAINING.md](docs/MAINTAINING.md#tests). For release builds and signing, see [docs/MAINTAINING.md](docs/MAINTAINING.md).
+The debug APK is in `app/build/outputs/apk/debug/`. Use a test device or emulator if your phone already runs the public APK.
+
+## Documentation and support
+
+[User guide](docs/USING.md) · [Installation help](docs/INSTALL.md) · [Architecture](docs/HOW-IT-WORKS.md) · [Maintainer guide](docs/MAINTAINING.md) · [Security policy](SECURITY.md)
+
+For a [bug report](https://github.com/vekariyahetlearner/detach/issues), include your Android version, Detach version, affected app version and steps to reproduce. Remove private messages and account details from screenshots.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
-
-Detach is not affiliated with Instagram, Meta, YouTube or Google. Their names and logos belong to their owners and are used only to label the matching settings.
+[MIT](LICENSE). Detach is independent of Instagram, Meta, YouTube and Google.

@@ -51,9 +51,40 @@ class Settings(context: Context) {
         get() = runCatching { p.getStringSet("permanently_blocked_packages", emptySet()) }
             .getOrDefault(emptySet()).orEmpty().filterTo(mutableSetOf(), ::canPermanentlyBlock)
 
+    private val timers = app.getSharedPreferences("timed_blocks", Context.MODE_PRIVATE)
+    val timedBlocks: Map<String, Long>
+        get() {
+            val now = System.currentTimeMillis()
+            return timers.all.mapNotNull { (pkg, end) ->
+                if (end is Long && end > now && canBlockInFocus(pkg)) pkg to end else null
+            }.toMap()
+        }
+
+    fun blockUntil(packages: Set<String>, end: Long): Boolean = synchronized(focusBlockLock) {
+        if (end <= System.currentTimeMillis() || packages.isEmpty() || !packages.all(::canBlockInFocus))
+            return@synchronized false
+        val active = timedBlocks
+        val edit = timers.edit().clear()
+        active.forEach { (pkg, until) -> edit.putLong(pkg, until) }
+        packages.forEach { edit.putLong(it, maxOf(end, active[it] ?: 0L)) }
+        edit.apply()
+        true
+    }
+
+    var instagramChatOnly: Boolean
+        get() = p.getBoolean("focus_ig_chat", false)
+        set(value) {
+            if (!FocusSession.active(app) || Targets.INSTAGRAM !in focusBlockedPackages)
+                p.edit().putBoolean("focus_ig_chat", value).apply()
+        }
+    val chatFocus get() = instagramChatOnly && FocusSession.active(app) && Targets.INSTAGRAM in focusBlockedPackages
     val enforcedBlockedPackages: Set<String>
-        get() = blockedPackages + permanentlyBlockedPackages +
-            if (FocusSession.active(app)) focusBlockedPackages else emptySet()
+        get() = blockedPackages + permanentlyBlockedPackages + timedBlocks.keys +
+            when {
+                !FocusSession.active(app) -> emptySet()
+                chatFocus -> focusBlockedPackages - Targets.INSTAGRAM
+                else -> focusBlockedPackages
+            }
 
     internal fun canPermanentlyBlock(packageName: String) =
         validBlockedPackage(packageName) && packageName !in Targets.GUARDED

@@ -15,9 +15,8 @@ import android.widget.ScrollView
  *
  * When one of Detach's own system pages is open (its Accessibility page with the "Use Detach"
  * switch, its App info page with Force stop / Uninstall, its storage page, or the uninstall
- * prompt), a full-screen "protected" panel covers it. Getting past it needs a fingerprint or the
- * Detach password, or a 30-second wait if neither exists. After that, there are 2 minutes to
- * make the change.
+ * prompt), a full-screen "protected" panel covers it. The service switch uses SwitchAccess independently
+ * of the fingerprint, password or wait used for the other pages.
  *
  * It only reacts to pages that mention Detach; every other Settings page is left alone.
  */
@@ -88,22 +87,24 @@ object Guard {
 }
 
 /** The full-screen panel itself. Main thread only. */
-class GuardOverlay(
+class GuardOverlay internal constructor(
     private val service: AccessibilityService,
     private val onUnlock: () -> Unit,
     private val onGoBack: () -> Unit,
+    private val onSwitchAccess: () -> Unit = {},
+    private val access: SwitchAccess = SwitchAccess(),
 ) {
     private val wm = service.getSystemService(WindowManager::class.java)
     private var view: View? = null
-    private var focusLockShown = false
+    private var switchShown = false
 
     val isShowing get() = view != null
 
     /** Covers [win], the Settings/installer window (the whole screen unless split-screen). */
-    fun show(passwordSet: Boolean, biometric: Boolean, win: android.graphics.Rect, strict: Boolean = false, focusLocked: Boolean = false) {
+    fun show(passwordSet: Boolean, biometric: Boolean, win: android.graphics.Rect, strict: Boolean = false, switchPage: Boolean = false) {
         if (win.width() <= 0 || win.height() < 40) { hide(); return }
-        if (focusLockShown != focusLocked) hide()
-        focusLockShown = focusLocked
+        if (switchShown != switchPage) hide()
+        switchShown = switchPage
         view?.let { v ->
             (v.layoutParams as? WindowManager.LayoutParams)?.let { lp ->
                 if (lp.x != win.left || lp.y != win.top || lp.width != win.width() || lp.height != win.height()) {
@@ -131,7 +132,7 @@ class GuardOverlay(
             alpha = 1f
             if (Build.VERSION.SDK_INT >= 30) setFitInsetsTypes(0)
         }
-        val v = build(passwordSet, biometric, strict, focusLocked)
+        val v = build(passwordSet, biometric, strict, switchPage)
         runCatching { wm.addView(v, lp) }.onSuccess { view = v }
     }
 
@@ -140,7 +141,7 @@ class GuardOverlay(
         view = null
     }
 
-    private fun build(passwordSet: Boolean, biometric: Boolean, strict: Boolean, focusLocked: Boolean): View {
+    private fun build(passwordSet: Boolean, biometric: Boolean, strict: Boolean, switchPage: Boolean): View {
         val ui = Ui(service)
         val content = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
@@ -159,7 +160,7 @@ class GuardOverlay(
                 else -> "a 30-second wait"
             }
             val message = when {
-                focusLocked -> "You can change Detach’s Accessibility switch when Focus ends."
+                switchPage -> "Keep Detach on to protect your Focus sessions and app blocks."
                 strict -> "Detach settings are locked until your daily allowance resets."
                 else -> "Turning Detach off, force-stopping, clearing or uninstalling it needs $confirmation."
             }
@@ -174,7 +175,24 @@ class GuardOverlay(
                 passwordSet -> "Enter password"
                 else -> "Wait 30 seconds"
             }
-            if (!strict && !focusLocked) addView(ui.quiet(unlockLabel) { if (view != null) onUnlock() })
+            if (switchPage) {
+                val confirm = ui.secondary("Show switch for 2 minutes") {
+                    if (view === rootView) {
+                        access.recover()
+                        onSwitchAccess()
+                    }
+                }
+                val notice = ui.note("This reveals the Android switch immediately. Turning Detach off stops all blocking.")
+                notice.visibility = View.GONE
+                confirm.visibility = View.GONE
+                addView(ui.quiet("Emergency access") {
+                    notice.visibility = View.VISIBLE
+                    confirm.visibility = View.VISIBLE
+                    confirm.requestFocus()
+                })
+                addView(notice)
+                addView(confirm)
+            } else if (!strict) addView(ui.quiet(unlockLabel) { if (view != null) onUnlock() })
         }
         return object : ScrollView(service) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

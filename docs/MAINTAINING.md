@@ -74,7 +74,7 @@ Then update the fingerprint in `SECURITY.md`.
 
 1. Bump `versionCode` (+1) and `versionName` in `app/build.gradle.kts`.
 2. Add an entry to `CHANGELOG.md`.
-3. `./scripts/release.sh`. It builds, checks permissions/debuggable/signature, and writes `dist/Detach-<version>.apk` plus a `.sha256` file.
+3. `./scripts/release.sh` checks the public certificate pinned in `scripts/verify-release.sh`. Forks distributing their own builds should use a different package ID and pin their own certificate. It builds, checks permissions/debuggable/signature, and writes `dist/Detach-<version>.apk` plus a `.sha256` file.
 4. Smoke-test the release APK on a phone (checklist below).
 5. Share `dist/Detach-<version>.apk`. On GitHub, attach it to a Release together with the SHA-256.
 

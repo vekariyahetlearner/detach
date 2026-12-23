@@ -1,0 +1,13 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@id/focus_widget_root" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:orientation="vertical"
+    android:background="@drawable/widget_focus_background" android:gravity="center" android:padding="3dp">
+    <TextView android:id="@id/focus_widget_label" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/focus_widget_title" android:textColor="@color/ink"
+        android:gravity="center" android:textSize="11sp" android:maxLines="1" />
+    <Chronometer android:id="@id/focus_widget_time" android:layout_width="match_parent"
+        android:layout_height="24dp" android:gravity="center" android:textColor="@color/ink"
+        android:fontFamily="sans-serif-medium" android:maxLines="1"
+        android:textDirection="ltr" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="5dp"
+        android:autoSizeMaxTextSize="20sp" android:autoSizeStepGranularity="1sp" />
+</LinearLayout>

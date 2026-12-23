@@ -31,6 +31,9 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import java.lang.ref.WeakReference
 import java.text.Collator
@@ -56,6 +59,58 @@ object PaymentAppPicker {
         }
     }
 
+    internal fun showTimed(activity: Activity, picked: (Set<String>) -> Unit) {
+        Session(activity, Mode.TIMED, null, picked).show()
+    }
+
+    internal fun instagramMode(
+        activity: Activity,
+        chatOnly: Boolean = Settings(activity).instagramChatOnly,
+        remove: (() -> Unit)? = null,
+        saved: (Boolean) -> Unit,
+    ) {
+        val ui = Ui(activity)
+        val choices = RadioGroup(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8))
+        }
+        fun option(title: String, description: String) = RadioButton(activity).apply {
+            id = View.generateViewId()
+            typeface = ui.medium
+            textSize = 16f
+            setTextColor(ui.fg)
+            buttonTintList = android.content.res.ColorStateList.valueOf(ui.accent)
+            text = android.text.SpannableString("$title\n$description").apply {
+                val start = title.length + 1
+                setSpan(android.text.style.RelativeSizeSpan(0.88f), start, length, 0)
+                setSpan(android.text.style.ForegroundColorSpan(ui.sub), start, length, 0)
+                setSpan(android.text.style.TypefaceSpan(ui.regular), start, length, 0)
+            }
+            setPaddingRelative(ui.dp(8), ui.dp(14), ui.dp(12), ui.dp(14))
+            fun highlight(checked: Boolean) {
+                background = if (checked) ui.ripple(ui.accentSurface, ui.accent) else ui.ripple(ui.surface, ui.line)
+            }
+            highlight(false)
+            setOnCheckedChangeListener { _, checked -> highlight(checked) }
+            choices.addView(this, RadioGroup.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
+        }
+        val chat = option("Chat only", "Keep messages and shared reels. Block feed and Reels scrolling.")
+        val block = option("Complete block", "Block all of Instagram, including messages.")
+        choices.check(if (chatOnly) chat.id else block.id)
+        val settings = Settings(activity)
+        if (Targets.INSTAGRAM in settings.blockedPackages || Targets.INSTAGRAM in settings.timedBlocks) {
+            choices.addView(ui.note("A separate app block currently prevents chat access.").apply {
+                setPadding(0, ui.dp(12), 0, 0)
+            })
+        }
+        AlertDialog.Builder(activity).setTitle("Instagram during Focus")
+            .setView(ScrollView(activity).apply { addView(choices) })
+            .setPositiveButton("Apply") { _, _ -> saved(choices.checkedRadioButtonId == chat.id) }
+            .setNegativeButton("Cancel", null)
+            .apply { if (remove != null) setNeutralButton("Remove") { _, _ -> remove() } }
+            .show().also { ui.style(it) }
+    }
+
     internal fun showFocusApps(activity: Activity, onSaved: () -> Unit) {
         show(activity, Mode.FOCUS, onSaved)
     }
@@ -69,6 +124,7 @@ object PaymentAppPicker {
         BLOCKED("Select apps to block"),
         PERMANENT("Add permanent blocks"),
         FOCUS("Block during Focus"),
+        TIMED("Choose apps to block temporarily"),
     }
 
     internal data class App(val info: ApplicationInfo, val name: String) {
@@ -138,10 +194,11 @@ object PaymentAppPicker {
         private val selected = when (mode) {
             Mode.PAYMENT -> settings.paymentPackages
             Mode.BLOCKED -> settings.blockedPackages - lockedBlocks
-            Mode.PERMANENT -> emptySet()
+            Mode.PERMANENT, Mode.TIMED -> emptySet()
             Mode.FOCUS -> settings.focusBlockedPackages
         }.toMutableSet()
         private val focus = mode == Mode.FOCUS
+        private var chatOnly = focus && settings.instagramChatOnly
         private val tagPrefix = when {
             focus -> "focus-app"
             permanent -> "permanent-app"
@@ -202,6 +259,13 @@ object PaymentAppPicker {
                 val packageName = app.info.packageName
                 val required = isRequired(packageName)
                 val detail = listOfNotNull(
+                    if (focus && packageName == Targets.INSTAGRAM) {
+                        when {
+                            packageName !in selected -> "Choose Focus mode"
+                            chatOnly -> "Chat only"
+                            else -> "Complete block"
+                        }
+                    } else null,
                     "Permanently blocked".takeIf { packageName in lockedBlocks },
                     packageName.takeIf { permanent || app.searchName in duplicateNames },
                 ).joinToString(" · ")
@@ -223,6 +287,19 @@ object PaymentAppPicker {
             setOnItemClickListener { _, view, position, _ ->
                 val packageName = visibleApps[position].info.packageName
                 if (isRequired(packageName)) return@setOnItemClickListener
+                if (focus && packageName == Targets.INSTAGRAM) {
+                    fun update(include: Boolean) {
+                        if (closed || isRequired(packageName)) return
+                        if (include) selected.add(packageName) else selected.remove(packageName)
+                        this@Session.adapter.notifyDataSetChanged()
+                        updateSummary()
+                    }
+                    instagramMode(activity, chatOnly, if (packageName in selected) ({ update(false) }) else null) {
+                        chatOnly = it
+                        update(true)
+                    }
+                    return@setOnItemClickListener
+                }
                 if (!selected.add(packageName)) selected.remove(packageName)
                 this@Session.adapter.notifyDataSetChanged()
                 if (mode == Mode.BLOCKED && packageName !in selected && packageName in settings.blockedPackages &&
@@ -285,7 +362,7 @@ object PaymentAppPicker {
                 }
                 addView(listPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listHeight))
             })
-            .setPositiveButton(if (permanent) "Review" else "Save", null)
+            .setPositiveButton(if (permanent) "Review" else if (mode == Mode.TIMED) "Next" else "Save", null)
             .setNegativeButton("Cancel", null)
             .create()
 
@@ -317,9 +394,10 @@ object PaymentAppPicker {
                         Mode.PAYMENT -> settings.paymentPackages =
                             if (BreatherBudget.restrictionsLocked(activity)) selected intersect settings.paymentPackages else selected
                         Mode.FOCUS -> {
+                            if (Targets.INSTAGRAM in selected) settings.instagramChatOnly = chatOnly
                             settings.focusBlockedPackages = selected
                         }
-                        Mode.PERMANENT -> {
+                        Mode.PERMANENT, Mode.TIMED -> {
                             if (selected.isEmpty()) return@setOnClickListener
                             val review = onReview
                             val packages = selected.toSet()
@@ -341,7 +419,7 @@ object PaymentAppPicker {
             val saved = selected.toSet() + lockedBlocks
             executor.execute {
                 val result = runCatching {
-                    if (focus) FocusAppPicker.pickableApps(context, saved)
+                    if (focus || mode == Mode.TIMED) FocusAppPicker.pickableApps(context, saved)
                     else {
                         val available = loadApps(context.packageManager, context.packageName, saved, mode != Mode.PAYMENT)
                         if (permanent) {
@@ -364,11 +442,11 @@ object PaymentAppPicker {
             if (closed) return
             loaded = result.isSuccess
             apps = result.getOrDefault(emptyList()).filterNot { it.info.packageName in settings.permanentlyBlockedPackages }
-            if (focus) duplicateNames = apps.groupBy { it.searchName }.filterValues { it.size > 1 }.keys
+            if (focus || mode == Mode.TIMED) duplicateNames = apps.groupBy { it.searchName }.filterValues { it.size > 1 }.keys
             filter()
             updateSummary()
             if (!loaded) status.text = "Couldn’t load installed apps. Please try again."
-            if (!permanent) dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = loaded
+            if (!permanent && mode != Mode.TIMED) dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = loaded
         }
 
         private fun filter() {
@@ -381,7 +459,10 @@ object PaymentAppPicker {
         }
 
         private fun updateSummary() {
-            if (permanent) {
+            if (mode == Mode.TIMED) {
+                summary.text = "${selected.size} selected"
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = loaded && selected.isNotEmpty()
+            } else if (permanent) {
                 summary.text = if (loaded) "${selected.size} new · ${lockedBlocks.size} already blocked" else ""
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = loaded && selected.isNotEmpty()
             } else if (focus) {

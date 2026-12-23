@@ -34,6 +34,14 @@ class GuardOverlayTest {
         overlay = GuardOverlay(service, { unlocks++ }, { backs++ })
     }
 
+    @Test fun `emergency access expires after two minutes`() {
+        val access = SwitchAccess()
+        access.recover()
+        assertTrue(access.granted())
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(2))
+        assertFalse(access.granted())
+    }
+
     @After fun cleanup() { overlay.hide() }
 
     private fun view(): ScrollView = GuardOverlay::class.java.getDeclaredField("view")
@@ -97,13 +105,19 @@ class GuardOverlayTest {
         assertEquals(1, backs)
     }
 
-    @Test fun `Focus leaves only Back on the service switch page and restores normal controls afterward`() {
+    @Test fun `switch access requires an explicit emergency confirmation`() {
         val bounds = Rect(0, 0, 500, 900)
-        overlay.show(true, false, bounds, focusLocked = true)
-        val back = descendants(view()).filterIsInstance<Button>().single()
-        assertEquals("Go back", back.text)
-        back.performClick()
-        assertEquals(1, backs)
+        val access = SwitchAccess()
+        overlay = GuardOverlay(service, {}, {}, { unlocks++ }, access)
+        overlay.show(true, true, bounds, switchPage = true)
+        val buttons = descendants(view()).filterIsInstance<Button>()
+        assertFalse(buttons.any { it.text == "Unlock" || it.text == "Enter password" })
+        assertFalse(buttons.any { it.text == "Request access" })
+        buttons.single { it.text == "Emergency access" }.performClick()
+        assertFalse(access.granted())
+        buttons.single { it.text == "Show switch for 2 minutes" }.performClick()
+        assertTrue(access.granted())
+        assertEquals(1, unlocks)
         overlay.show(true, false, bounds)
         assertTrue(descendants(view()).filterIsInstance<Button>().any { it.text == "Enter password" })
     }
