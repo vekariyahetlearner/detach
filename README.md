@@ -25,7 +25,7 @@ Detach works with the official Instagram and YouTube apps. Read a message, watch
 4. Choose your filters in **Limits** or start a timed block in **Sessions**.
 
 > [!IMPORTANT]
-> If Android says **App not installed**, keep your data intact while you [check the cause](docs/INSTALL.md#troubleshooting). Debug builds and releases signed with a different key cannot update each other.
+> **App not installed?** Check for another copy of Detach in a work profile, private space or Motorola Vault. A debug build in any profile can prevent the GitHub APK from installing. **Pausing or turning off Play Protect cannot fix a signing conflict.** [Check the cause before uninstalling](docs/INSTALL.md#app-not-installed).
 
 ## What you can control
 

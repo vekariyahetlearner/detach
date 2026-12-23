@@ -99,9 +99,18 @@ Foreground app detection is a new, separate **off-by-default** opt-in, even if a
 
 ## Updating
 
-Install the new APK over the old one with Option A or B. Your switches and password stay when both APKs use the same signing key. The 0.6.0 public repository starts a new release signing key, so builds signed with the former `CN=Unreel` key or a debug key require an uninstall first.
+Install a newer GitHub APK over your existing public release (0.6.0 or later) to keep your settings. Android requires compatible signing keys across all users of the device. Debug builds and older builds signed with the former `CN=Unreel` key use different keys.
 
-If Android says **"App not installed: package conflicts"**, the new APK was signed with a different key. You'd have to uninstall Detach first, which resets its switches and password.
+## App not installed
+
+This message alone does not identify the cause. **Pausing or turning off Google Play Protect cannot resolve a signature mismatch.** If you turned it off, turn it back on in **Play Store → profile icon → Play Protect → Settings → Scan apps with Play Protect**.
+
+1. Check for Detach in the main profile and any other users, work profiles, private spaces or secure folders. On Motorola, check the Vault profile too. Removing the main copy can leave a second installation behind.
+2. If Android reports `INSTALL_FAILED_UPDATE_INCOMPATIBLE` with a signature mismatch, use an update from the same signer to preserve your data. If you have the correct public release already, leave it installed.
+3. To switch from a debug build to the GitHub version, first record any settings you need. Removing Detach erases its local settings, password and blocks in that profile. Remove only the incompatible copies from profiles you control. Keep the profiles themselves.
+4. Install the [latest release APK](https://github.com/vekariyahetlearner/detach/releases/latest) in your main profile. After a fresh install, open Detach and enable **Use Detach** again.
+
+For an explicit Play Protect warning, review the source, checksum and requested permissions and use the security scan if offered. For other errors, see [Troubleshooting](#troubleshooting).
 
 ## Uninstalling
 
@@ -122,7 +131,7 @@ The public release certificate SHA-256 is `9a5a877f8d008d76387a5088a80285c72ed06
 
 | Problem | Fix |
 |---|---|
-| App not installed or invalid package | Check Android 9 or newer, free storage and the APK download. Compare its SHA-256 with the release checksum. |
+| App not installed or invalid package | Check [other profiles and signing keys](#app-not-installed), Android 9 or newer, free storage and the APK download. Compare its SHA-256 with the release checksum. |
 | Package conflict or `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Check for a debug build, older signing key or another profile using a different build. Use a matching signed update to retain data. Uninstalling erases local settings and blocks. |
 | `INSTALL_FAILED_VERSION_DOWNGRADE` | Install a release with an equal or higher version code. |
 | `INSTALL_FAILED_USER_RESTRICTED` or Play Protect warning | Review the installer permission and any device policies. Keep security protections enabled. |
