@@ -81,7 +81,7 @@ class UiTest {
     }
 
     @Before fun reset() {
-        for (name in listOf("appearance", "settings", "lock", "pause", "breather", "breather_budget")) context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+        for (name in listOf("protection_setup", "appearance", "settings", "lock", "pause", "breather", "breather_budget")) context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
         SystemSettings.Global.putInt(context.contentResolver, SystemSettings.Global.BOOT_COUNT, 9)
         SystemSettings.Global.putFloat(context.contentResolver, SystemSettings.Global.ANIMATOR_DURATION_SCALE, 0f)
         SystemSettings.Secure.putString(context.contentResolver, SystemSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES, "")
@@ -480,6 +480,60 @@ class UiTest {
             controller.recreate()
             assertTrue(button(controller.get(), label).isSelected)
         }
+    }
+
+    @Test fun `first run explains permissions and lets the user return to setup later`() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        assertNotNull(disclosure(activity, "welcome"))
+        button(activity, "Open Accessibility").performClick()
+        assertEquals(SystemSettings.ACTION_ACCESSIBILITY_SETTINGS, shadowOf(activity).nextStartedActivity.action)
+        button(activity, "Allow notifications").performClick()
+        assertEquals(listOf(android.Manifest.permission.POST_NOTIFICATIONS),
+            shadowOf(activity).lastRequestedPermission.requestedPermissions.toList())
+        activity.onRequestPermissionsResult(1, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+            intArrayOf(android.content.pm.PackageManager.PERMISSION_DENIED))
+        button(activity, "Notification settings").performClick()
+        assertEquals(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS, shadowOf(activity).nextStartedActivity.action)
+        button(activity, "Set up later").performClick()
+        assertFalse(views(activity).any { it.tag == "welcome" })
+        button(activity, "Set up protection").performClick()
+        assertNotNull(disclosure(activity, "setup"))
+    }
+
+    @Test @Config(sdk = [28, 35]) fun `Redmi setup offers battery and autostart and handles unavailable MIUI screens`() {
+        org.robolectric.shadows.ShadowBuild.setBrand("Redmi")
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        button(activity, "Battery settings").performClick()
+        assertEquals("com.miui.powerkeeper", shadowOf(activity).nextStartedActivity.component?.packageName)
+        button(activity, "Autostart settings").performClick()
+        assertEquals("com.miui.securitycenter", shadowOf(activity).nextStartedActivity.component?.packageName)
+        shadowOf(context).checkActivities(true)
+        try {
+            button(activity, "Autostart settings").performClick()
+        } finally {
+            shadowOf(context).checkActivities(false)
+        }
+    }
+
+    @Test fun `a stale accessibility switch shows recovery and detects a reconnect`() {
+        SystemSettings.Secure.putString(context.contentResolver, SystemSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            "io.github.detach/io.github.detach.DetachService")
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11))
+        fun shows(label: String) = views(activity).filterIsInstance<TextView>().any { it.text == label }
+        assertTrue(shows("Accessibility disconnected"))
+        val service = Robolectric.buildService(DetachService::class.java).create().get()
+        try {
+            ReflectionHelpers.setStaticField(DetachService::class.java, "instance", service)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            assertTrue(shows("Protection is on"))
+            button(activity, "Finish setup").performClick()
+            assertFalse(views(activity).any { it.tag == "welcome" })
+        } finally {
+            service.onDestroy()
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertTrue(shows("Waiting for Android"))
     }
 
     @Test fun `enabled accessibility without a connected service never claims active protection`() {

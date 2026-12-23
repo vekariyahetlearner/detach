@@ -35,6 +35,8 @@ class HealthNotificationsTest {
 
     private fun almostFailing(): Health {
         preferences.edit().putString("day", LocalDate.now().toString())
+            .putLong("ig_first_eval", System.currentTimeMillis() - 240_000L)
+            .putLong("yt_first_eval", System.currentTimeMillis() - 240_000L)
             .putInt("ig_evals", 299).putInt("yt_evals", 299).commit()
         return Health(context)
     }
@@ -68,6 +70,21 @@ class HealthNotificationsTest {
         val publicText = notification.publicVersion.extras.toString()
         listOf("Instagram", "YouTube", Targets.INSTAGRAM, Targets.YOUTUBE).forEach { assertFalse(publicText.contains(it)) }
         assertEquals("Open Detach to review protection.", notification.publicVersion.extras.getString(Notification.EXTRA_TEXT))
+    }
+
+    @Test fun `a busy first minute cannot trigger a screen compatibility alert`() {
+        var now = System.currentTimeMillis()
+        val health = Health(context) { now }
+        repeat(500) { health.igEval(false) }
+        now += 65_000L
+        health.igEval(false)
+        assertEquals(0, notifications.size())
+        now += 180_000L
+        health.ytEval(false)
+        assertEquals(0, notifications.size())
+        now += 65_000L
+        health.igEval(false)
+        assertEquals(1, notifications.size())
     }
 
     @Test fun `health alerts require sufficient failed observations`() {

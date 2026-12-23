@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2
+
+- Added a first-run guide for Accessibility, background activity and optional notifications, with Redmi, Xiaomi and POCO battery and autostart shortcuts.
+- Show recovery instructions when Android reports Accessibility enabled but Detach does not connect within ten seconds.
+- Process bursts of social and Settings screen updates on the worker thread. Require screen detection failures to span at least three minutes before warning about app compatibility.
+
 ## 0.7.1
 
 - Added **Settings → About Detach** with the app version, license and [Het Vekariya’s GitHub profile](https://github.com/vekariyahetlearner).

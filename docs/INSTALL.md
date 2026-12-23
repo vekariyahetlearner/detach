@@ -39,14 +39,14 @@ This uses Android's developer tool `adb`. Android may still require approval. If
 
    **Linux / macOS**
    ```sh
-   ./scripts/install-usb.sh Detach-0.7.1.apk
+   ./scripts/install-usb.sh Detach-0.7.2.apk
    ```
    **Windows** (put `adb.exe` next to the script, or add it to PATH)
    ```bat
-   scripts\install-usb.bat Detach-0.7.1.apk
+   scripts\install-usb.bat Detach-0.7.2.apk
    ```
 
-   Or by hand: `adb install -r Detach-0.7.1.apk`
+   Or by hand: `adb install -r Detach-0.7.2.apk`
 
 3. **Optional:** let your explicit **Resume** tap restore protection without a separate Settings step. Installation scripts do not grant this powerful permission. Only run this if you want one-tap Resume:
 
@@ -61,15 +61,26 @@ This uses Android's developer tool `adb`. Android may still require approval. If
 
 ## Set up (both options)
 
-Open **Detach**. Until it's switched on, it shows setup guidance:
+On first launch, follow **Welcome to Detach**. If you choose **Set up later**, return to **Settings** in Detach whenever you're ready.
 
-1. **Turn on Detach.** Tap **Open Accessibility** → find **Detach** (sometimes under *Downloaded apps* or *Installed apps*) → switch on **Use Detach** → **Allow**.
-   Android shows a strong warning that the app can "view and control the screen". That's standard for every Accessibility app. Detach only looks at Instagram, YouTube and its own Settings pages; see [PRIVACY.md](PRIVACY.md).
-2. **If Android says "Restricted setting"** (Android 13+): tap **Open App info** in Detach → tap **⋮** (top right) → **Allow restricted settings** → confirm. Then do step 1 again.
-   On some phones this menu item only appears *after* you've seen the "Restricted setting" message once.
-3. **Allow notifications (optional).** Used for silent protection status, payment reminders and compatibility diagnostics.
+1. **Accessibility is required for blocking.** Tap **Open Accessibility → Downloaded apps** (or **Installed services**) **→ Detach → Use Detach → Allow**. Review [what Detach can see](PRIVACY.md). Return to Detach and check for **Protection is on**. If Detach covers its own switch after you enable it, tap **Go back**.
+   - On Android 13 or newer, if Android says **Restricted setting**, review the APK source first. For a trusted installation, open **App info → ⋮ → Allow restricted settings**, then retry. The option may only appear after the warning.
+2. **Review background activity.** If protection stops when you leave the app, open **Battery settings** and choose **Unrestricted** or **Don’t optimize** for Detach where available. This may increase battery use.
+3. **Notifications are optional.** Tap **Allow notifications** for Focus timers, payment reminders and protection alerts. If previously denied, use **Notification settings**. You can block apps without this permission.
+4. Tap **Finish setup**. Use **Limits** to customize social filters and **Sessions** to select apps for a Focus timer. Basic blocking requires neither Usage Access nor a USB grant.
 
-When the top section says **Protection is on**, you're done. Open Instagram: the stories row is there and the feed under it is covered.
+### Redmi, Xiaomi and POCO
+
+In Detach’s setup card, open **Battery settings** and choose **No restrictions** for Detach. Open **Autostart settings** and enable **Detach**. The names vary by MIUI and HyperOS version. If a shortcut opens the general settings page, search for **Autostart** or **Background autostart** under **Apps → Permissions**. Battery saver is also available under **Apps → Manage apps → Detach**.
+
+If **Android Settings → Accessibility → Detach** says **“Not working”**, check the service connection before relying on blocking.
+
+1. Reopen Detach. If it says **Protection is paused**, tap **Resume protection** and follow the prompts.
+2. If you see **Waiting for Android**, wait ten seconds. **Accessibility disconnected** means the switch is enabled but the service has not connected.
+3. Review the battery and autostart settings above. Turn **Use Detach** off and back on. If the protection panel appears, tap **Emergency access** and confirm **Show switch for 2 minutes**.
+4. Confirm **Protection is on** in Detach. Leave the app for a few minutes, then check again. If the issue returns, include the exact warning, Android and MIUI versions, and whether the screen was locked or a payment app had opened in your [bug report](https://github.com/vekariyahetlearner/detach/issues).
+
+A **Protection needs a check** notification refers to a social app’s layout. Open **Settings → Diagnostics** in Detach to inspect the screen detection history.
 
 ### Optional: let Detach turn itself back on after a pause
 
@@ -123,9 +134,9 @@ Forgot the password? From a computer: `adb uninstall io.github.detach`.
 
 ## Verify a download
 
-Download the APK and its matching `.sha256` file into the same directory. On Linux run `sha256sum -c Detach-0.7.1.apk.sha256`. On Windows run `Get-FileHash .\Detach-0.7.1.apk` in PowerShell and compare the result with the checksum file. If they differ, discard the file.
+Download the APK and its matching `.sha256` file into the same directory. On Linux run `sha256sum -c Detach-0.7.2.apk.sha256`. On Windows run `Get-FileHash .\Detach-0.7.2.apk` in PowerShell and compare the result with the checksum file. If they differ, discard the file.
 
-The public release certificate SHA-256 is `9a5a877f8d008d76387a5088a80285c72ed06b52dfb21de7f59f080328a8ca80`. With Android SDK Build Tools, run `apksigner verify --print-certs Detach-0.7.1.apk` to check it.
+The public release certificate SHA-256 is `9a5a877f8d008d76387a5088a80285c72ed06b52dfb21de7f59f080328a8ca80`. With Android SDK Build Tools, run `apksigner verify --print-certs Detach-0.7.2.apk` to check it.
 
 ## Troubleshooting
 

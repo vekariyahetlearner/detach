@@ -134,7 +134,9 @@ class PauseForegroundMonitorTest {
 
     @Test fun `monitor health and pause status notifications coexist without replacing each other`() {
         context.getSharedPreferences("health", Context.MODE_PRIVATE).edit()
-            .putString("day", LocalDate.now().toString()).putInt("ig_evals", 299).commit()
+            .putString("day", LocalDate.now().toString()).putLong("ig_first_eval", System.currentTimeMillis() - 240_000L)
+            .putLong("yt_first_eval", System.currentTimeMillis() - 240_000L)
+            .putInt("ig_evals", 299).commit()
         Health(context).igEval(false)
         start()
         StatusNotifications.refresh(context)

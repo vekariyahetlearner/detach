@@ -38,7 +38,8 @@ All of this is in the app's private storage on the phone (`/data/data/io.github.
 | `lock.xml` | A random salt and a **PBKDF2-HMAC-SHA256** hash of your password (120,000 iterations). Never the password itself. |
 | `pause.xml` | Pause timestamps, a same-boot clock-bounded automatic capability, one-use reconnect authorization and brief original-bank suppression metadata. These are lifecycle metadata, not usage history or screen content. |
 | `breather.xml` | Temporarily allowed feature names, duration and process/boot/wall/elapsed identity. Invalid state, expiry, early end or process restart restores the usual restrictions. |
-| `health.xml` | Timestamps of when each part of Instagram/YouTube was last recognised, daily counters, and the last action (e.g. "Instagram Reels tab (15:00:38)") |
+| `protection_setup.xml` | Whether you finished or skipped setup and whether the notification prompt has been requested. |
+| `health.xml` | First daily screen check per supported social app, timestamps of when each part of Instagram/YouTube was last recognised, daily counters, and the last action (e.g. "Instagram Reels tab (15:00:38)") |
 
 Detach stores **no** screen content, messages, usernames, history or screenshots. Android cloud backup is disabled (`allowBackup="false"`, `fullBackupContent="false"`), and explicit extraction rules exclude every storage domain from cloud backup and Android device-to-device transfer.
 

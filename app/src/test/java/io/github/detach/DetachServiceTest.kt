@@ -90,6 +90,16 @@ class DetachServiceTest {
         DetachService::class.java.getDeclaredMethod("evaluate").apply { isAccessible = true }.invoke(service)
     }
 
+    @Test fun `a burst of content events still applies the latest foreground block on the worker`() {
+        Settings(service).blockedPackages = setOf(Targets.INSTAGRAM)
+        foreground(Screen(Targets.YOUTUBE))
+        repeat(100) { event(Targets.YOUTUBE, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) }
+        foreground(Screen(Targets.INSTAGRAM))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(60))
+        assertTrue(cover.isShowing)
+        assertEquals(Targets.INSTAGRAM, value("coverPackage"))
+    }
+
     @Test fun `Focus covers only selected foreground apps and releases on timer expiry without another event`() {
         val settings = Settings(service)
         settings.focusBlockedPackages = setOf("example.game")

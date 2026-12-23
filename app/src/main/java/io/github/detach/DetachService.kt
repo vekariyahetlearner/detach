@@ -301,6 +301,13 @@ class DetachService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (pausing || !::worker.isInitialized) return
         val pkg = event.packageName?.toString() ?: return
+        // Videos and animated feeds can send dozens of content changes per second.
+        // Coalesce those before any cross-process window read on the main thread.
+        // evaluate() rechecks the actual foreground app, payment rules and blocklist.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && pkg in Targets.READABLE) {
+            requestEval(gap = if (coverOn) 120L else 48L)
+            return
+        }
         val activePackage = foreground()
         val blocked = settings.enforcedBlockedPackages
         if (activePackage in blocked || pkg in blocked || coverOn && coverPackage in blocked) {

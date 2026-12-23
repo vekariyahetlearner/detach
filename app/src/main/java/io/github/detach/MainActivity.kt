@@ -202,19 +202,37 @@ class MainActivity : ThemedActivity() {
         render()
     }
 
-    private val connectionTick = Runnable { render() }
+    private val setupPrefs by lazy { getSharedPreferences("protection_setup", MODE_PRIVATE) }
+    private var waitingSince: Long? = null
+    private var lastRunning = false
+    private var watchingConnection = false
+    private fun needsRecovery() = waitingSince?.let { android.os.SystemClock.elapsedRealtime() - it >= 10_000L } == true
+
+    // Only watch the in-process connection while visible. Rebuild the UI on transitions,
+    // not on every tick, so a slow connection doesn't keep replacing buttons under a tap.
+    private val connectionTick = object : Runnable {
+        override fun run() {
+            if (!watchingConnection || isFinishing || isDestroyed) return
+            if (lastRunning != DetachService.isRunning ||
+                (lastStatus == "connecting" && (needsRecovery() || !serviceEnabled()))) {
+                render()
+            } else root.postDelayed(this, 1000L)
+        }
+    }
     private val breatherTick = Runnable { DetachService.refreshSettings(); render() }
     private val focusTick = Runnable { render() }
 
     override fun onResume() {
         super.onResume()
         visitActive = true
+        watchingConnection = true
         Pause.resumeIfDue(this)
         Pause.refreshNotification(this)
         render()
     }
 
     override fun onPause() {
+        watchingConnection = false
         root.removeCallbacks(pauseTick)
         root.removeCallbacks(connectionTick)
         root.removeCallbacks(breatherTick)
@@ -251,17 +269,26 @@ class MainActivity : ThemedActivity() {
         root.removeCallbacks(breatherTick)
         root.removeCallbacks(focusTick)
         root.removeAllViews()
-        root.addView(pageHeading().apply { tag = "page-heading" })
-        root.addView(ui.space(14))
-
         val paused = Pause.isPending(this)
+        val enabled = serviceEnabled()
+        lastRunning = DetachService.isRunning
+        waitingSince = if (enabled && !lastRunning && !paused)
+            waitingSince ?: android.os.SystemClock.elapsedRealtime() else null
         val currentStatus = when {
             paused -> if (Pause.isExpired(this)) "reminder-due" else "paused"
-            serviceEnabled() && DetachService.isRunning -> "active"
-            serviceEnabled() -> "connecting"
+            enabled && lastRunning -> "active"
+            enabled -> if (needsRecovery()) "disconnected" else "connecting"
             else -> "off"
         }
-        if (page == Page.SESSIONS || paused && page == Page.PAYMENTS || currentStatus != "active" && page == Page.LIMITS) root.addView(status(paused).apply {
+        val guide = page == Page.SESSIONS && !paused && !FocusSession.active(this) &&
+            !setupPrefs.getBoolean("finished", false)
+        if (guide) {
+            root.addView(setup(firstRun = true).apply { tag = "welcome" })
+        } else {
+            root.addView(pageHeading().apply { tag = "page-heading" })
+            root.addView(ui.space(14))
+        }
+        if (!guide && (page == Page.SESSIONS || paused && page == Page.PAYMENTS || currentStatus != "active" && page == Page.LIMITS)) root.addView(status(paused).apply {
             tag = "status"
             if (rendered && currentStatus != lastStatus && !revealDiagnostics) Motion.enter(this)
         })
@@ -269,7 +296,7 @@ class MainActivity : ThemedActivity() {
         if (paused && !Pause.isExpired(this)) {
             root.postDelayed(pauseTick, (Pause.until(this) - System.currentTimeMillis()).coerceAtLeast(0) + 1000)
         }
-        if (serviceEnabled() && !DetachService.isRunning) root.postDelayed(connectionTick, 1000)
+        if (watchingConnection) root.postDelayed(connectionTick, 1000L)
         val focusLeft = FocusSession.remainingMs(this)
         val nextBlock = settings.timedBlocks.values.minOrNull()?.minus(System.currentTimeMillis())
         listOfNotNull(nextBlock, focusLeft.takeIf { it > 0 }?.let { if (page == Page.SESSIONS) minOf(it, 1000L) else it })
@@ -305,9 +332,9 @@ class MainActivity : ThemedActivity() {
             }
             Page.PAYMENTS -> root.addView(payments(paused).apply { tag = "payments" })
             Page.SETTINGS -> {
-                root.addView(themeSelector().apply { tag = "app-theme" })
-                root.addView(ui.space(12))
                 root.addView(setup().apply { tag = "setup" })
+                root.addView(ui.space(12))
+                root.addView(themeSelector().apply { tag = "app-theme" })
                 root.addView(ui.space(10))
                 root.addView(protection().apply { tag = "protection" })
                 root.addView(ui.space(10))
@@ -357,6 +384,7 @@ class MainActivity : ThemedActivity() {
         val title = when {
             paused -> "Protection is paused"
             active -> "Protection is on"
+            connecting && needsRecovery() -> "Accessibility disconnected"
             connecting -> "Waiting for Android"
             else -> "Protection is off"
         }
@@ -367,6 +395,7 @@ class MainActivity : ThemedActivity() {
             paused -> "Reminder at ${Pause.untilText(this)}. Automatic resume needs the optional USB setup in Payments."
             active && Breather.remainingMs(this) > 0 -> "Your breather is on. Instagram and YouTube are unblocked until it ends."
             active -> null
+            connecting && needsRecovery() -> "The switch is on, but protection is inactive. Review background settings and reconnect."
             connecting -> "Accessibility is enabled, but the service hasn’t connected yet. Protection is not confirmed."
             else -> "One Android permission to get started."
         }
@@ -381,9 +410,7 @@ class MainActivity : ThemedActivity() {
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
             addView(column().apply {
-                if (connecting) addView(ui.quiet("Check Accessibility settings") {
-                    open(Intent(SysSettings.ACTION_ACCESSIBILITY_SETTINGS))
-                })
+                if (connecting) addView(ui.quiet("Review setup") { navigate(Page.SETTINGS) })
                 if (!active && !connecting && !paused) addView(ui.quiet("Set up protection") {
                     navigate(Page.SETTINGS)
                 })
@@ -433,28 +460,118 @@ class MainActivity : ThemedActivity() {
         })
     }
 
-    private fun setup() = ui.card().apply {
+    private fun setup(firstRun: Boolean = false) = ui.card().apply {
         val enabled = serviceEnabled()
-        addView(cardHeading(R.drawable.ic_settings, "Accessibility", if (enabled) "Enabled in Android settings."
-            else "Open Detach under Downloaded apps, then turn on Use Detach."))
-        addView(ui.space(12))
-        if (!FocusSession.active(this@MainActivity)) {
-            addView(ui.secondary("Open Accessibility") { open(Intent(SysSettings.ACTION_ACCESSIBILITY_SETTINGS)) })
+        val paused = Pause.isPending(this@MainActivity)
+        val connected = enabled && DetachService.isRunning && !paused
+        val xiaomi = listOf(Build.MANUFACTURER, Build.BRAND).any {
+            it.lowercase(java.util.Locale.ROOT) in setOf("xiaomi", "redmi", "poco")
+        }
+        if (firstRun) {
+            addView(cardHeading(R.drawable.ic_mark, "Welcome to Detach",
+                "Keep messages and regular videos. Hide Instagram’s feed, Reels and YouTube Shorts."))
+            addView(ui.space(14))
+        }
+        val state = when {
+            paused -> "Protection is paused"
+            connected -> "Protection is on"
+            needsRecovery() -> "Accessibility disconnected"
+            enabled -> "Waiting for Android"
+            else -> "Set up protection"
+        }
+        addView(ui.text(state, 19f, strong = true).apply { isAccessibilityHeading = true })
+        if (paused) {
+            addView(ui.note("Use Resume protection in Sessions before turning Accessibility back on."))
+            return@apply
+        }
+        fun step(title: String, detail: String) {
+            addView(ui.space(12))
+            addView(ui.hairline())
+            addView(ui.space(12))
+            addView(ui.text(title, 16f, strong = true))
+            addView(ui.space(4))
+            addView(ui.note(detail))
+            addView(ui.space(8))
+        }
+        step("1 · Accessibility", when {
+            connected -> "Connected. Open Limits to customize social filters or Sessions to block apps for a set time."
+            needsRecovery() -> "Android shows the switch on, but Detach is disconnected. Review step 2, then switch Use Detach off and on. Return here to verify the connection."
+            enabled -> "Waiting for the service to connect. Protection starts when you see “Protection is on”."
+            else -> "Required for blocking. Detach reads supported social screens and its own Settings pages to hide distractions and protect its controls. Processing stays on this phone.\n\nOpen Accessibility → Downloaded apps or Installed services → Detach. Turn on Use Detach, allow access, then return here."
+        })
+        if (!FocusSession.active(this@MainActivity) && (!firstRun || !connected)) {
+            addView(ui.primary("Open Accessibility") { open(Intent(SysSettings.ACTION_ACCESSIBILITY_SETTINGS)) })
         }
         if (!enabled && Build.VERSION.SDK_INT >= 33) {
             addView(disclosure("restricted", "Android says Restricted setting?") {
-                addView(ui.note("For an app installed from a file: open App info, tap the top-right menu and choose Allow restricted settings. Then return to Accessibility."))
+                addView(ui.note("If you trust this installation, open App info → ⋮ → Allow restricted settings. Then return to Accessibility."))
                 addView(ui.space(8))
-                addView(ui.secondary("Open App info") {
-                    open(Intent(SysSettings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
-                })
+                addView(ui.secondary("Open App info") { open(appInfo()) })
             })
         }
-        if (needsNotificationPermission()) {
-            addView(ui.quiet("Allow notifications · optional") {
-                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+
+        val exempt = getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        val restricted = getSystemService(android.app.ActivityManager::class.java).isBackgroundRestricted
+        step("2 · Background activity", when {
+            xiaomi -> "On Redmi, Xiaomi or POCO, open App info → Battery saver → No restrictions. Then enable Autostart for Detach under Settings → Apps → Permissions. MIUI may call it Background autostart."
+            restricted -> "Android restricts Detach in the background. Open App info → Battery and allow background activity."
+            exempt -> "Android battery optimization is already off for Detach."
+            else -> "If protection stops when you leave Detach, choose Detach → Don’t optimize in battery settings, or App info → Battery → Unrestricted. This may use more battery."
+        })
+        if (xiaomi || restricted || !exempt) {
+            addView(ui.secondary("Battery settings") {
+                if (xiaomi) openOrFallback(Intent().setClassName("com.miui.powerkeeper",
+                    "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")
+                    .putExtra("package_name", packageName).putExtra("package_label", getString(R.string.app_name)), appInfo())
+                else if (restricted) open(appInfo())
+                else openOrFallback(Intent(SysSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), appInfo())
             })
-            addView(ui.note("For protection status, payment reminders and app compatibility warnings."))
+            if (xiaomi) {
+                addView(ui.space(6))
+                addView(ui.secondary("Autostart settings") {
+                    openOrFallback(Intent().setClassName("com.miui.securitycenter",
+                        "com.miui.permcenter.autostart.AutoStartManagementActivity"), Intent(SysSettings.ACTION_SETTINGS))
+                })
+            }
+            if (connected) addView(ui.note("If Detach’s protection panel appears over App info, use its unlock option to continue."))
+        }
+        val notifications = getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled() &&
+            !needsNotificationPermission()
+        step("3 · Notifications · optional", if (notifications) "Allowed for Focus timers, payment reminders and protection alerts."
+            else "See your Focus timer, payment reminders and protection alerts. Blocking also works without notifications.")
+        if (!notifications) {
+            val ask = needsNotificationPermission() && (!setupPrefs.getBoolean("notifications_asked", false) ||
+                shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS))
+            addView(ui.secondary(if (ask) "Allow notifications" else "Notification settings") {
+                if (ask && Build.VERSION.SDK_INT >= 33) {
+                    setupPrefs.edit().putBoolean("notifications_asked", true).apply()
+                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+                } else openOrFallback(Intent(SysSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(SysSettings.EXTRA_APP_PACKAGE, packageName), appInfo())
+            })
+        }
+        if (firstRun) {
+            addView(ui.space(12))
+            addView(ui.note("To pause for a banking app, use Payments. Usage Access and USB setup are optional and only needed for extra resume options."))
+            addView(ui.space(8))
+            val finish = {
+                setupPrefs.edit().putBoolean("finished", true).apply()
+                scroll.scrollTo(0, 0)
+                render()
+            }
+            addView(if (connected) ui.primary("Finish setup", finish) else ui.quiet("Set up later", finish))
+        }
+    }
+
+    private fun appInfo() = Intent(SysSettings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))
+
+    private fun openOrFallback(intent: Intent, fallback: Intent) {
+        try {
+            startActivity(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            open(fallback)
+        } catch (_: SecurityException) {
+            open(fallback)
         }
     }
 
@@ -1075,6 +1192,7 @@ class MainActivity : ThemedActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 1) Pause.refreshNotification(this)
         render()
     }
 

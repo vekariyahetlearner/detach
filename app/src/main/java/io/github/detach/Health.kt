@@ -14,7 +14,7 @@ import java.time.LocalDate
  * this posts a local notification instead of failing silently.
  * Only timestamps and counters are stored, on the phone, in private app storage.
  */
-class Health(private val context: Context) {
+class Health(private val context: Context, private val clock: () -> Long = System::currentTimeMillis) {
     private val p = context.getSharedPreferences("health", Context.MODE_PRIVATE)
 
     @Volatile private var dirty = false
@@ -23,6 +23,8 @@ class Health(private val context: Context) {
     // in-memory copies, flushed at most once a minute
     private val stamps = HashMap<String, Long>()
     private var day = p.getString("day", "") ?: ""
+    private var firstIg = p.getLong("ig_first_eval", 0)
+    private var firstYt = p.getLong("yt_first_eval", 0)
     private var igEvals = p.getInt("ig_evals", 0)
     private var igTabHits = p.getInt("ig_tab_hits", 0)
     private var ytEvals = p.getInt("yt_evals", 0)
@@ -35,65 +37,68 @@ class Health(private val context: Context) {
     }
 
     fun seen(signal: String) {
-        stamps[signal] = System.currentTimeMillis()
+        stamps[signal] = clock()
         dirty = true
     }
 
     @Synchronized
     fun igEval(tabBarFound: Boolean) {
         rollDay()
+        val now = clock()
+        if (firstIg !in 1L..now) firstIg = now
         igEvals++
         if (tabBarFound) {
             igTabHits++
             recover("ig")
         }
         dirty = true
-        maybeFlush()
+        maybeFlush("ig", now)
     }
 
     @Synchronized
     fun ytEval(navBarFound: Boolean) {
         rollDay()
+        val now = clock()
+        if (firstYt !in 1L..now) firstYt = now
         ytEvals++
         if (navBarFound) {
             ytBarHits++
             recover("yt")
         }
         dirty = true
-        maybeFlush()
+        maybeFlush("yt", now)
     }
 
     private fun rollDay() {
         val today = LocalDate.now().toString()
         if (today != day) {
             day = today
+            firstIg = 0L; firstYt = 0L
             igEvals = 0; igTabHits = 0; ytEvals = 0; ytBarHits = 0
         }
     }
 
-    private fun maybeFlush() {
-        val now = System.currentTimeMillis()
-        if (!dirty || now - lastFlush < 60_000) return
+    private fun maybeFlush(source: String, now: Long) {
+        if (!dirty || now >= lastFlush && now - lastFlush < 60_000) return
         lastFlush = now
         dirty = false
         p.edit().apply {
             putString("day", day)
+            putLong("ig_first_eval", firstIg); putLong("yt_first_eval", firstYt)
             putInt("ig_evals", igEvals); putInt("ig_tab_hits", igTabHits)
             putInt("yt_evals", ytEvals); putInt("yt_bar_hits", ytBarHits)
             stamps.forEach { (k, v) -> putLong("seen_$k", v) }
         }.apply()
-        checkAlerts()
-    }
-
-    private fun checkAlerts() {
-        if (igEvals >= 300 && igTabHits == 0) alert("ig")
-        if (ytEvals >= 300 && ytBarHits == 0) alert("yt")
+        // One animated screen can produce hundreds of events before the first minute
+        // elapses. Require observations of the same app at least three minutes apart.
+        if (source == "ig" && igEvals >= 300 && igTabHits == 0 && now - firstIg >= 180_000L) alert("ig")
+        if (source == "yt" && ytEvals >= 300 && ytBarHits == 0 && now - firstYt >= 180_000L) alert("yt")
     }
 
     private fun alert(key: String) {
         if (Pause.isPending(context)) return
         if (p.getBoolean("alert_active_$key", false)) return
-        val now = System.currentTimeMillis()
+        val now = clock()
         val last = p.getLong("alerted_$key", 0)
         if (last > 0 && now >= last && now - last < 12 * 3600_000L) return
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -130,7 +135,7 @@ class Health(private val context: Context) {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val text = "Some screen layouts aren't being recognised. Open diagnostics to check protection; an app update may be needed."
+        val text = "Detach couldn’t recognize some screens. Open diagnostics to check the filters. This alert doesn’t mean Accessibility turned off."
         val publicVersion = Notification.Builder(context, "health")
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Detach")
@@ -168,7 +173,7 @@ class Health(private val context: Context) {
         fun ago(key: String): String {
             val t = stamps[key] ?: p.getLong("seen_$key", 0)
             if (t == 0L) return "not yet"
-            val m = (System.currentTimeMillis() - t) / 60_000
+            val m = (clock() - t) / 60_000
             return if (m < 1) "just now" else if (m < 120) "$m min ago" else "${m / 60} h ago"
         }
         return buildString {

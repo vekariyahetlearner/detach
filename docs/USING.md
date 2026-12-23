@@ -6,9 +6,10 @@ Use the bottom navigation to switch between **Sessions** for Focus and Breather,
 
 | Badge | Meaning |
 |---|---|
-| **Protection is on** | Detach's Accessibility service is enabled. |
-| **Ready when you are** | It's off. Follow the setup guidance ([INSTALL.md](INSTALL.md#set-up-both-options)). |
+| **Protection is on** | Detach’s Accessibility service is enabled and connected. |
+| **Set up protection** or **Protection is off** | It's off. Follow the setup guidance ([INSTALL.md](INSTALL.md#set-up-both-options)). |
 | **Waiting for Android** | Accessibility is enabled but the service is not connected. Protection is not confirmed; check Accessibility if it persists. |
+| **Accessibility disconnected** | The switch is enabled but Android has not connected the service after ten seconds. [Review background settings and reconnect](INSTALL.md#redmi-xiaomi-and-poco). |
 | **Protection is paused** | A [payment pause](#pause-for-payments) is pending. The timer can resume with the optional USB grant; without it, tap **Resume protection** and complete Android Settings. |
 | *Allow notifications…* | Optional protection status, payment reminders and compatibility warnings. |
 
