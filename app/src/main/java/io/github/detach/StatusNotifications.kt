@@ -51,7 +51,7 @@ object StatusNotifications {
                 .setCategory(Notification.CATEGORY_STATUS)
                 .build()
             try {
-                manager.notify(Pause.NOTIFICATION_ID, notification)
+                if (!DetachService.promoteStatus(notification)) manager.notify(Pause.NOTIFICATION_ID, notification)
             } catch (_: SecurityException) {
                 manager.cancel(Pause.NOTIFICATION_ID)
             }
@@ -60,6 +60,7 @@ object StatusNotifications {
         val paused = Pause.isPending(app)
         val expired = paused && Pause.isExpired(app)
         val breather = if (paused) 0L else Breather.remainingMs(app)
+        if (paused || !Settings(app).pauseNotification) DetachService.promoteStatus(null)
         if (!paused && (!DetachService.isRunning || !Settings(app).pauseNotification)) {
             manager.cancel(Pause.NOTIFICATION_ID)
             return
@@ -126,7 +127,8 @@ object StatusNotifications {
             )
         }
         try {
-            manager.notify(Pause.NOTIFICATION_ID, builder.build())
+            val notification = builder.build()
+            if (paused || !DetachService.promoteStatus(notification)) manager.notify(Pause.NOTIFICATION_ID, notification)
         } catch (_: SecurityException) {
             manager.cancel(Pause.NOTIFICATION_ID)
         }

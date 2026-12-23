@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.3
+
+- On Xiaomi, Redmi and POCO devices, Detach uses the existing status or Focus notification to help keep Accessibility connected after you swipe the app away from Recents.
+- Foreground priority ends when you disconnect Accessibility or pause protection for payments. Keep **Show protection status** on in Payments for protection outside Focus.
+
 ## 0.7.2
 
 - Added a first-run guide for Accessibility, background activity and optional notifications, with Redmi, Xiaomi and POCO battery and autostart shortcuts.

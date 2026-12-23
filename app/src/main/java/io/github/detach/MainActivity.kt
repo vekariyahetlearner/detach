@@ -464,9 +464,7 @@ class MainActivity : ThemedActivity() {
         val enabled = serviceEnabled()
         val paused = Pause.isPending(this@MainActivity)
         val connected = enabled && DetachService.isRunning && !paused
-        val xiaomi = listOf(Build.MANUFACTURER, Build.BRAND).any {
-            it.lowercase(java.util.Locale.ROOT) in setOf("xiaomi", "redmi", "poco")
-        }
+        val xiaomi = DetachService.isXiaomi
         if (firstRun) {
             addView(cardHeading(R.drawable.ic_mark, "Welcome to Detach",
                 "Keep messages and regular videos. Hide Instagram’s feed, Reels and YouTube Shorts."))
@@ -819,7 +817,9 @@ class MainActivity : ThemedActivity() {
                 addView(ui.note("App detection is unavailable without Usage Access. The payment timer still applies."))
                 addView(ui.quiet("Review Usage Access") { open(PauseForegroundMonitor.usageAccessIntent(this@MainActivity)) })
             }
-            addView(optionRow("Show protection status", "Silent notification with a payment-pause action", settings.pauseNotification) {
+            addView(optionRow("Show protection status", if (DetachService.isXiaomi)
+                "Keep this on to help protection continue when you close Detach from Recents."
+                else "Silent notification with a payment-pause action", settings.pauseNotification) {
                 settings.pauseNotification = it
                 Pause.refreshNotification(this@MainActivity)
             })

@@ -446,6 +446,35 @@ class DetachServiceConnectionTest {
         assertFalse(Pause.resume(service))
     }
 
+    @Test @Config(sdk = [31, 35]) fun `Redmi protection status follows connection and notification preference`() {
+        org.robolectric.shadows.ShadowBuild.setBrand("Redmi")
+        connect()
+        assertEquals(true, value("foregroundStatus"))
+        service.onTaskRemoved(android.content.Intent())
+        assertTrue(DetachService.isRunning)
+        assertEquals(true, value("foregroundStatus"))
+        val settings = Settings(service)
+        settings.pauseNotification = false
+        StatusNotifications.refresh(service)
+        assertEquals(false, value("foregroundStatus"))
+        settings.pauseNotification = true
+        StatusNotifications.refresh(service)
+        assertEquals(true, value("foregroundStatus"))
+        service.onUnbind(null)
+        assertEquals(false, value("foregroundStatus"))
+        assertFalse(DetachService.isRunning)
+    }
+
+    @Test fun `Redmi payment pause releases foreground status and keeps the reminder`() {
+        org.robolectric.shadows.ShadowBuild.setManufacturer("Xiaomi")
+        connect()
+        assertEquals(true, value("foregroundStatus"))
+        assertTrue(Pause.begin(service))
+        assertEquals(false, value("foregroundStatus"))
+        assertTrue(service.getSystemService(android.app.NotificationManager::class.java)
+            .activeNotifications.any { it.id == Pause.NOTIFICATION_ID })
+    }
+
     @Test fun `reconnecting during a recorded pause refuses startup and preserves its reminder`() {
         Pause.begin(service)
         val until = Pause.until(service)

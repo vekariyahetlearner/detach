@@ -142,7 +142,12 @@
             android:name=".DetachService"
             android:exported="false"
             android:label="@string/service_label"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keep user-enabled Accessibility filtering active when the UI is dismissed on Xiaomi devices, with visible protection status." />
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>

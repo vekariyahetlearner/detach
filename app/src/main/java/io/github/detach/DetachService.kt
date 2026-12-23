@@ -1,6 +1,7 @@
 package io.github.detach
 
 import android.accessibilityservice.AccessibilityService
+import android.app.Notification
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -257,7 +258,36 @@ class DetachService : AccessibilityService() {
         Pause.refreshNotification(this)
     }
 
+    private var foregroundStatus = false
+
+    // Promote only an already connected service. Android still owns binding,
+    // and disabling Accessibility or pausing protection ends promotion.
+    private fun updateForegroundStatus(notification: Notification?): Boolean {
+        if (notification == null || pausing) {
+            if (foregroundStatus) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                foregroundStatus = false
+            }
+            return false
+        }
+        if (foregroundStatus) return false // NotificationManager updates the existing notification.
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(Pause.NOTIFICATION_ID, notification,
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else startForeground(Pause.NOTIFICATION_ID, notification)
+            foregroundStatus = true
+            return true
+        } catch (_: IllegalStateException) {
+            // Background launch restrictions can deny promotion. Keep normal filtering.
+            return false
+        } catch (_: SecurityException) {
+            return false
+        }
+    }
+
     private fun stopProtection() {
+        updateForegroundStatus(null)
         pausing = true
         coverRevision.incrementAndGet()
         guardRevision.incrementAndGet()
@@ -775,6 +805,13 @@ class DetachService : AccessibilityService() {
         @Volatile private var instance: DetachService? = null
 
         val isRunning: Boolean get() = instance != null
+
+        internal val isXiaomi: Boolean get() = listOf(Build.MANUFACTURER, Build.BRAND).any {
+            it.lowercase(java.util.Locale.ROOT) in setOf("xiaomi", "redmi", "poco")
+        }
+
+        internal fun promoteStatus(notification: Notification?): Boolean =
+            isXiaomi && instance?.updateForegroundStatus(notification) == true
 
         /**
          * Asks the running service to switch itself off for the set pause time. Call on the

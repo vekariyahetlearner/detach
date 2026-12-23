@@ -39,14 +39,14 @@ This uses Android's developer tool `adb`. Android may still require approval. If
 
    **Linux / macOS**
    ```sh
-   ./scripts/install-usb.sh Detach-0.7.2.apk
+   ./scripts/install-usb.sh Detach-0.7.3.apk
    ```
    **Windows** (put `adb.exe` next to the script, or add it to PATH)
    ```bat
-   scripts\install-usb.bat Detach-0.7.2.apk
+   scripts\install-usb.bat Detach-0.7.3.apk
    ```
 
-   Or by hand: `adb install -r Detach-0.7.2.apk`
+   Or by hand: `adb install -r Detach-0.7.3.apk`
 
 3. **Optional:** let your explicit **Resume** tap restore protection without a separate Settings step. Installation scripts do not grant this powerful permission. Only run this if you want one-tap Resume:
 
@@ -72,6 +72,8 @@ On first launch, follow **Welcome to Detach**. If you choose **Set up later**, r
 ### Redmi, Xiaomi and POCO
 
 In Detach’s setup card, open **Battery settings** and choose **No restrictions** for Detach. Open **Autostart settings** and enable **Detach**. The names vary by MIUI and HyperOS version. If a shortcut opens the general settings page, search for **Autostart** or **Background autostart** under **Apps → Permissions**. Battery saver is also available under **Apps → Manage apps → Detach**.
+
+Leave **Show protection status** enabled in Detach’s payment options. On Xiaomi, Redmi and POCO devices, the existing notification lets Detach request foreground priority while Accessibility is connected. Some MIUI versions can still stop an app when its card is dismissed. If this happens, lock Detach’s card in Recents when available. Force stop and turning off Accessibility still end protection.
 
 If **Android Settings → Accessibility → Detach** says **“Not working”**, check the service connection before relying on blocking.
 
@@ -134,9 +136,9 @@ Forgot the password? From a computer: `adb uninstall io.github.detach`.
 
 ## Verify a download
 
-Download the APK and its matching `.sha256` file into the same directory. On Linux run `sha256sum -c Detach-0.7.2.apk.sha256`. On Windows run `Get-FileHash .\Detach-0.7.2.apk` in PowerShell and compare the result with the checksum file. If they differ, discard the file.
+Download the APK and its matching `.sha256` file into the same directory. On Linux run `sha256sum -c Detach-0.7.3.apk.sha256`. On Windows run `Get-FileHash .\Detach-0.7.3.apk` in PowerShell and compare the result with the checksum file. If they differ, discard the file.
 
-The public release certificate SHA-256 is `9a5a877f8d008d76387a5088a80285c72ed06b52dfb21de7f59f080328a8ca80`. With Android SDK Build Tools, run `apksigner verify --print-certs Detach-0.7.2.apk` to check it.
+The public release certificate SHA-256 is `9a5a877f8d008d76387a5088a80285c72ed06b52dfb21de7f59f080328a8ca80`. With Android SDK Build Tools, run `apksigner verify --print-certs Detach-0.7.3.apk` to check it.
 
 ## Troubleshooting
 
