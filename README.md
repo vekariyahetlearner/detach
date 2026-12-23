@@ -8,8 +8,8 @@
     <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-645093?style=flat-square"></a>
   </p>
   <p>
-    <strong><a href="https://github.com/vekariyahetlearner/detach/releases/download/v0.7.0/Detach-0.7.0.apk">Download APK · v0.7.0</a></strong>
-    &nbsp; · &nbsp; <a href="https://github.com/vekariyahetlearner/detach/releases/download/v0.7.0/Detach-0.7.0.apk.sha256">SHA-256</a>
+    <strong><a href="https://github.com/vekariyahetlearner/detach/releases/download/v0.7.1/Detach-0.7.1.apk">Download APK · v0.7.1</a></strong>
+    &nbsp; · &nbsp; <a href="https://github.com/vekariyahetlearner/detach/releases/download/v0.7.1/Detach-0.7.1.apk.sha256">SHA-256</a>
     &nbsp; · &nbsp; <a href="docs/INSTALL.md">Installation guide</a>
     &nbsp; · &nbsp; <a href="CHANGELOG.md">Changelog</a>
   </p>
@@ -19,8 +19,8 @@ Detach works with the official Instagram and YouTube apps. Read a message, watch
 
 ## Get started
 
-1. Download **Detach-0.7.0.apk** from [GitHub Releases](https://github.com/vekariyahetlearner/detach/releases/latest) on a device running Android 9 or newer. Choose the APK under **Assets**.
-2. Open the file and tap **Install** or **Update**. Keep the existing app installed when updating from a public 0.6.x release.
+1. Download **Detach-0.7.1.apk** from [GitHub Releases](https://github.com/vekariyahetlearner/detach/releases/latest) on a device running Android 9 or newer. Choose the APK under **Assets**.
+2. Open the file and tap **Install** or **Update**. Keep the existing app installed when updating from a previous public release signed with the same key.
 3. Open Detach and enable **Accessibility → Detach → Use Detach**. Review [what the service can see](docs/PRIVACY.md) before granting access.
 4. Choose your filters in **Limits** or start a timed block in **Sessions**.
 

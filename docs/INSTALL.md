@@ -39,14 +39,14 @@ This uses Android's developer tool `adb`. Android may still require approval. If
 
    **Linux / macOS**
    ```sh
-   ./scripts/install-usb.sh Detach-0.7.0.apk
+   ./scripts/install-usb.sh Detach-0.7.1.apk
    ```
    **Windows** (put `adb.exe` next to the script, or add it to PATH)
    ```bat
-   scripts\install-usb.bat Detach-0.7.0.apk
+   scripts\install-usb.bat Detach-0.7.1.apk
    ```
 
-   Or by hand: `adb install -r Detach-0.7.0.apk`
+   Or by hand: `adb install -r Detach-0.7.1.apk`
 
 3. **Optional:** let your explicit **Resume** tap restore protection without a separate Settings step. Installation scripts do not grant this powerful permission. Only run this if you want one-tap Resume:
 
@@ -114,9 +114,9 @@ Forgot the password? From a computer: `adb uninstall io.github.detach`.
 
 ## Verify a download
 
-Download the APK and its matching `.sha256` file into the same directory. On Linux run `sha256sum -c Detach-0.7.0.apk.sha256`. On Windows run `Get-FileHash .\Detach-0.7.0.apk` in PowerShell and compare the result with the checksum file. If they differ, discard the file.
+Download the APK and its matching `.sha256` file into the same directory. On Linux run `sha256sum -c Detach-0.7.1.apk.sha256`. On Windows run `Get-FileHash .\Detach-0.7.1.apk` in PowerShell and compare the result with the checksum file. If they differ, discard the file.
 
-The public release certificate SHA-256 is `9a5a877f8d008d76387a5088a80285c72ed06b52dfb21de7f59f080328a8ca80`. With Android SDK Build Tools, run `apksigner verify --print-certs Detach-0.7.0.apk` to check it.
+The public release certificate SHA-256 is `9a5a877f8d008d76387a5088a80285c72ed06b52dfb21de7f59f080328a8ca80`. With Android SDK Build Tools, run `apksigner verify --print-certs Detach-0.7.1.apk` to check it.
 
 ## Troubleshooting
 

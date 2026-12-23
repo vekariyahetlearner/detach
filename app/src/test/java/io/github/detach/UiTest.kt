@@ -56,6 +56,22 @@ class UiTest {
         assertFalse(views(activity).filterIsInstance<TextView>().any { it.text.contains("example.privateapp") })
     }
 
+    @Test fun `Settings links open the developer profile, repository and issue form externally`() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        navigate(activity, "settings")
+        val profile = "https://github.com/vekariyahetlearner"
+        for ((label, url) in listOf(
+            "@vekariyahetlearner" to profile,
+            "Star us on GitHub" to "$profile/detach",
+            "Report an issue" to "$profile/detach/issues/new",
+        )) {
+            button(activity, label).performClick()
+            val intent = shadowOf(activity).nextStartedActivity
+            assertEquals(Intent.ACTION_VIEW, intent.action)
+            assertEquals(url, intent.dataString)
+        }
+    }
+
     @Test fun `Focus keeps Accessibility setup out of the app while Detach stays open`() {
         FocusSession.start(context, 1)
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()

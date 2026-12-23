@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+
+- Added **Settings → About Detach** with the app version, license and [Het Vekariya’s GitHub profile](https://github.com/vekariyahetlearner).
+- Open the repository to star Detach or report an issue directly from Settings. Links open externally, with no new permissions.
+
 ## 0.7.0
 
 - Choose Chat only or Complete block when selecting Instagram for Focus.

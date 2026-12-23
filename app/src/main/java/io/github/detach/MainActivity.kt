@@ -316,6 +316,8 @@ class MainActivity : ThemedActivity() {
                     addView(ui.hairline())
                     addView(diagnostics().apply { tag = "diagnostics" })
                 })
+                root.addView(ui.space(10))
+                root.addView(about().apply { tag = "about" })
             }
         }
 
@@ -807,6 +809,29 @@ class MainActivity : ThemedActivity() {
         addView(disclosure("lock-info", "How protection works") {
             addView(ui.note("Detach’s Accessibility switch stays protected while the service runs. Use Emergency access to reveal the switch for two minutes. App info and uninstall stay locked after your daily breather allowance runs out until it resets. Otherwise unlocking uses your password or fingerprint, or a 30-second wait if neither is available. Changing or removing a password always requires the current password."))
         })
+    }
+
+    private fun about() = ui.card().apply {
+        val profile = "https://github.com/vekariyahetlearner"
+        val project = "$profile/detach"
+        fun github(url: String) = open(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+
+        addView(cardHeading(R.drawable.ic_mark, "About Detach", "Version ${BuildConfig.VERSION_NAME} · MIT license"))
+        addView(ui.space(14))
+        addView(ui.hairline())
+        addView(ui.space(12))
+        addView(ui.text("Developed by Het Vekariya", 16f, strong = true).apply { gravity = Gravity.CENTER })
+        addView(ui.quiet("@vekariyahetlearner") { github(profile) }.apply {
+            contentDescription = "Open Het Vekariya’s GitHub profile"
+        })
+        addView(ui.space(4))
+        addView(ui.primary("Star us on GitHub") { github(project) }.apply {
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_star, 0, 0, 0)
+            compoundDrawableTintList = ui.colors(ui.fg)
+            compoundDrawablePadding = ui.dp(8)
+        })
+        addView(ui.space(6))
+        addView(ui.quiet("Report an issue") { github("$project/issues/new") })
     }
 
     private fun privacy() = disclosure("privacy-info", "Private by design") {
