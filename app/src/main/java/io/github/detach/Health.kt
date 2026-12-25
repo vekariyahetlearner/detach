@@ -168,7 +168,33 @@ class Health(private val context: Context, private val clock: () -> Long = Syste
         }
     }
 
-    /** For the status screen. */
+    /** Plain-English status summary for Settings. */
+    fun friendlyReport(): String {
+        fun stamp(key: String): Long = stamps[key] ?: p.getLong("seen_$key", 0)
+        fun ago(time: Long): String {
+            val m = (clock() - time) / 60_000
+            return if (m < 1) "just now" else if (m < 120) "$m min ago" else "${m / 60} h ago"
+        }
+        val settings = Settings(context)
+        val igLatest = maxOf(stamp("ig_tab_id"), stamp("ig_tab_label"))
+        val ytLatest = maxOf(stamp("yt_bar"), stamp("yt_shorts"))
+        val igStatus = when {
+            !settings.igEnabled && !settings.chatFocus -> "Off (disabled in Blocklist)"
+            p.getBoolean("alert_active_ig", false) -> "Needs check — Instagram screen layout may have changed"
+            igLatest > 0L -> "Working (verified ${ago(igLatest)})"
+            else -> "Waiting — open Instagram to verify"
+        }
+        val ytStatus = when {
+            !settings.ytShorts -> "Off (disabled in Blocklist)"
+            p.getBoolean("alert_active_yt", false) -> "Needs check — YouTube screen layout may have changed"
+            ytLatest > 0L -> "Working (verified ${ago(ytLatest)})"
+            else -> "Waiting — open YouTube to verify"
+        }
+        val last = p.getString("last_action", "none")
+        return "Instagram filters: $igStatus\nYouTube Shorts filter: $ytStatus\nLast action: $last"
+    }
+
+    /** For the status screen and technical bug reports. */
     fun report(): String {
         fun ago(key: String): String {
             val t = stamps[key] ?: p.getLong("seen_$key", 0)

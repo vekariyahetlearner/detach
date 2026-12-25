@@ -61,13 +61,13 @@ This uses Android's developer tool `adb`. Android may still require approval. If
 
 ## Set up (both options)
 
-On first launch, follow **Welcome to Detach**. If you choose **Set up later**, return to **Settings** in Detach whenever you're ready.
+On first launch, follow the 3-step **Welcome to Detach** guide. If you choose **Skip setup for now**, return to **Settings** in Detach whenever you're ready.
 
 1. **Accessibility is required for blocking.** Tap **Open Accessibility → Downloaded apps** (or **Installed services**) **→ Detach → Use Detach → Allow**. Review [what Detach can see](PRIVACY.md). Return to Detach and check for **Protection is on**. If Detach covers its own switch after you enable it, tap **Go back**.
    - On Android 13 or newer, if Android says **Restricted setting**, review the APK source first. For a trusted installation, open **App info → ⋮ → Allow restricted settings**, then retry. The option may only appear after the warning.
 2. **Review background activity.** If protection stops when you leave the app, open **Battery settings** and choose **Unrestricted** or **Don’t optimize** for Detach where available. This may increase battery use.
 3. **Notifications are optional.** Tap **Allow notifications** for Focus timers, payment reminders and protection alerts. If previously denied, use **Notification settings**. You can block apps without this permission.
-4. Tap **Finish setup**. Use **Limits** to customize social filters and **Sessions** to select apps for a Focus timer. Basic blocking requires neither Usage Access nor a USB grant.
+4. Tap **Start using Detach**. Use **Blocklist** to customize social filters or block entire apps, and **Home** to run a Focus timer or take a break. Basic blocking requires neither Usage Access nor a USB grant.
 
 ### Redmi, Xiaomi and POCO
 

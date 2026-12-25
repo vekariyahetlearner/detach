@@ -1,14 +1,15 @@
 package io.github.detach
 
 import android.os.Bundle
-import android.widget.ScrollView
+import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.Toast
 
 /**
  * Opened from the "Detach is on" notification. Confirms with fingerprint or password (if either
  * exists), then asks the running service to switch itself off for a few minutes.
- * Not reachable by other apps.
  */
 class PauseActivity : ThemedActivity() {
 
@@ -31,33 +32,40 @@ class PauseActivity : ThemedActivity() {
 
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(24), ui.dp(28), ui.dp(24), ui.dp(16))
+            setPadding(ui.dp(24), ui.dp(24), ui.dp(24), ui.dp(18))
         }
-        col.addView(ui.icon(R.drawable.ic_pause, 28, ui.caution))
-        col.addView(ui.space(20))
-        col.addView(ui.text("Make room for a payment", 23f, strong = true).apply { isAccessibilityHeading = true })
-        col.addView(ui.space(12))
+        col.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(ui.icon(R.drawable.ic_pause, 20, ui.caution))
+            addView(LinearLayout(this@PauseActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPaddingRelative(ui.dp(12), 0, 0, 0)
+                addView(ui.display("Pause for a payment", 20f).apply { isAccessibilityHeading = true })
+                addView(ui.meta("$minutes ${if (minutes == 1) "minute" else "minutes"} pause"))
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        })
+        col.addView(ui.space(16))
         val monitored = Settings(this).resumeOnSocialForeground && Pause.canSelfEnable(this) &&
             PauseForegroundMonitor.hasUsageAccess(this)
         col.addView(ui.text(if (monitored) {
-            "Accessibility and overlays switch off completely. Your opt-in local app monitor can resume protection when Instagram or YouTube opens."
+            "Accessibility and overlays turn off briefly. Your local monitor will resume protection when Instagram or YouTube opens."
         } else {
-            "Accessibility and overlays switch off completely. No app monitor runs in timer-only mode."
-        }, 15f, ui.sub))
-        col.addView(ui.space(20))
+            "Accessibility and overlays turn off completely during the pause. No app monitor runs in timer-only mode."
+        }, 14.5f, ui.sub))
+        col.addView(ui.space(14))
         col.addView(ui.note(if (Pause.canSelfEnable(this)) {
-            "Automatic resume after $minutes ${if (minutes == 1) "minute" else "minutes"}. Android may delay the timer. Without app detection, the timer cannot know whether banking has finished."
+            "Automatic resume after $minutes ${if (minutes == 1) "minute" else "minutes"}. Android may slightly delay the timer."
         } else {
-            "Reminder after $minutes ${if (minutes == 1) "minute" else "minutes"}. Automatic resume needs the optional USB grant; otherwise turn Detach on in Accessibility settings."
+            "Reminder after $minutes ${if (minutes == 1) "minute" else "minutes"}. Automatic resume needs the optional USB setup; otherwise turn Detach back on in Accessibility."
         }).apply {
-            background = ui.shape()
-            setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(14))
+            background = ui.shape(ui.fieldSurface, ui.cardBorder, 10)
+            setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
         })
         col.addView(ui.space(12))
-        col.addView(ui.text("You can always resume sooner from Detach.", 15f, strong = true))
-        col.addView(ui.space(24))
+        col.addView(ui.text("You can always resume sooner inside Detach.", 14.5f, strong = true))
+        col.addView(ui.space(20))
         col.addView(ui.primary("Pause protection") { confirm() })
-        col.addView(ui.space(4))
+        col.addView(ui.space(6))
         col.addView(ui.quiet("Keep protection on") { finish() })
         ui.dialogPage(this, ScrollView(this).apply { addView(col) })
     }
@@ -65,7 +73,6 @@ class PauseActivity : ThemedActivity() {
     /** Ask as soon as the window is really in front; the fingerprint prompt needs that. */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        // With nothing to confirm with, the Pause button itself is the confirmation.
         if (hasFocus && !asked && !isFinishing && Auth.available(this)) {
             asked = true
             confirm()

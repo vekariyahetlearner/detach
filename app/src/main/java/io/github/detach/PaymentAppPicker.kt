@@ -6,6 +6,7 @@ import android.app.Application
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
@@ -77,18 +78,19 @@ object PaymentAppPicker {
         fun option(title: String, description: String) = RadioButton(activity).apply {
             id = View.generateViewId()
             typeface = ui.medium
-            textSize = 16f
+            textSize = 15.5f
             setTextColor(ui.fg)
-            buttonTintList = android.content.res.ColorStateList.valueOf(ui.accent)
+            buttonTintList = ColorStateList.valueOf(ui.accent)
             text = android.text.SpannableString("$title\n$description").apply {
                 val start = title.length + 1
                 setSpan(android.text.style.RelativeSizeSpan(0.88f), start, length, 0)
                 setSpan(android.text.style.ForegroundColorSpan(ui.sub), start, length, 0)
                 setSpan(android.text.style.TypefaceSpan(ui.regular), start, length, 0)
             }
-            setPaddingRelative(ui.dp(8), ui.dp(14), ui.dp(12), ui.dp(14))
+            setPaddingRelative(ui.dp(10), ui.dp(14), ui.dp(14), ui.dp(14))
             fun highlight(checked: Boolean) {
-                background = if (checked) ui.ripple(ui.accentSurface, ui.accent) else ui.ripple(ui.surface, ui.line)
+                background = if (checked) ui.ripple(ui.accentSurface, ui.accent, radius = 10)
+                else ui.ripple(ui.fieldSurface, ui.cardBorder, radius = 10)
             }
             highlight(false)
             setOnCheckedChangeListener { _, checked -> highlight(checked) }
@@ -221,20 +223,25 @@ object PaymentAppPicker {
         private val iconSize = ui.dp(40).coerceIn(1, 192)
         private val search = ui.style(EditText(activity)).apply {
             tag = "$tagPrefix-search"
-            hint = "Search installed apps"
+            hint = "Search apps"
             contentDescription = "Search installed apps"
             isSingleLine = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
             backgroundTintList = null
             background = android.graphics.drawable.StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_focused), ui.shape(ui.fieldSurface, ui.accent, 15))
-                addState(intArrayOf(), ui.shape(ui.fieldSurface, ui.line, 15))
+                addState(intArrayOf(android.R.attr.state_focused), ui.shape(ui.fieldSurface, ui.accent, 10, strokeWidthDp = 2))
+                addState(intArrayOf(), ui.shape(ui.fieldSurface, ui.cardBorder, 10))
             }
-            setPaddingRelative(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
+            setPaddingRelative(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
             val glyph = activity.getDrawable(R.drawable.ic_search)?.mutate()?.apply { setTint(ui.sub) }
             setCompoundDrawablesRelativeWithIntrinsicBounds(glyph, null, null, null)
             compoundDrawablePadding = ui.dp(8)
+        }
+        private val clearSearch = ui.quiet("Clear") { search.setText("") }.apply {
+            visibility = View.GONE
+            contentDescription = "Clear search"
+            setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6))
         }
         private val summary = ui.note("").apply {
             tag = "$tagPrefix-summary"
@@ -282,6 +289,7 @@ object PaymentAppPicker {
         private val list = ListView(activity).apply {
             tag = "$tagPrefix-list"
             divider = null
+            dividerHeight = ui.dp(8)
             adapter = this@Session.adapter
             emptyView = status
             setOnItemClickListener { _, view, position, _ ->
@@ -303,12 +311,12 @@ object PaymentAppPicker {
                 if (!selected.add(packageName)) selected.remove(packageName)
                 this@Session.adapter.notifyDataSetChanged()
                 if (mode == Mode.BLOCKED && packageName !in selected && packageName in settings.blockedPackages &&
-                    BreatherBudget.restrictionsLocked(activity)) {
+                    BlockPolicy.strictMidnightLockActive(activity)) {
                     selected.add(packageName)
                     android.widget.Toast.makeText(activity, "Blocked apps are locked until the daily allowance resets.", android.widget.Toast.LENGTH_SHORT).show()
                 }
                 if (mode == Mode.PAYMENT && packageName in selected && packageName !in settings.paymentPackages &&
-                    BreatherBudget.restrictionsLocked(activity)) {
+                    BlockPolicy.strictMidnightLockActive(activity)) {
                     selected.remove(packageName)
                     android.widget.Toast.makeText(activity, "Payment app additions are locked until the daily allowance resets.", android.widget.Toast.LENGTH_SHORT).show()
                 }
@@ -318,7 +326,10 @@ object PaymentAppPicker {
         }
         private val watcher = object : TextWatcher {
             override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) = filter()
+            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {
+                clearSearch.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
+                filter()
+            }
             override fun afterTextChanged(text: Editable?) = Unit
         }
         private val listHeight = (activity.resources.displayMetrics.heightPixels * 0.42f).toInt()
@@ -350,7 +361,11 @@ object PaymentAppPicker {
             .setView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(ui.dp(18), ui.dp(8), ui.dp(18), 0)
-                addView(search)
+                addView(LinearLayout(activity).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(search, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(clearSearch)
+                })
                 if (clear == null) {
                     addView(summary)
                 } else {
@@ -376,7 +391,6 @@ object PaymentAppPicker {
             dialog.window?.decorView?.let { decor ->
                 decor.viewTreeObserver.addOnGlobalLayoutListener(resizeList)
                 if (Build.VERSION.SDK_INT >= 30) {
-                    // A floating window can receive new IME insets without a new global layout.
                     decor.setOnApplyWindowInsetsListener { view, insets ->
                         val keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
                         view.post { resizeForKeyboard(keyboard) }
@@ -390,9 +404,9 @@ object PaymentAppPicker {
                     if (closed || !loaded || activity.isFinishing || activity.isDestroyed) return@setOnClickListener
                     when (mode) {
                         Mode.BLOCKED -> settings.blockedPackages =
-                            if (BreatherBudget.restrictionsLocked(activity)) selected + settings.blockedPackages else selected
+                            if (BlockPolicy.strictMidnightLockActive(activity)) selected + settings.blockedPackages else selected
                         Mode.PAYMENT -> settings.paymentPackages =
-                            if (BreatherBudget.restrictionsLocked(activity)) selected intersect settings.paymentPackages else selected
+                            if (BlockPolicy.strictMidnightLockActive(activity)) selected intersect settings.paymentPackages else selected
                         Mode.FOCUS -> {
                             if (Targets.INSTAGRAM in selected) settings.instagramChatOnly = chatOnly
                             settings.focusBlockedPackages = selected
@@ -556,7 +570,7 @@ object PaymentAppPicker {
             imageTintList = null
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
-        private val name = ui.text("", 16f, strong = true).apply {
+        private val name = ui.text("", 15.5f, strong = true).apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         private val detail = ui.note("").apply {
@@ -569,6 +583,10 @@ object PaymentAppPicker {
             isFocusable = false
             minimumWidth = ui.dp(48)
             minimumHeight = ui.dp(48)
+            buttonTintList = ColorStateList(
+                arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(ui.disabledInk, ui.accent, ui.controlOutline),
+            )
         }
 
         init {
@@ -576,10 +594,10 @@ object PaymentAppPicker {
             gravity = Gravity.CENTER_VERTICAL
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             minimumHeight = ui.dp(64)
-            setPaddingRelative(ui.dp(8), ui.dp(6), ui.dp(3), ui.dp(6))
+            setPaddingRelative(ui.dp(12), ui.dp(8), ui.dp(6), ui.dp(8))
             background = android.graphics.drawable.StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_activated), ui.shape(ui.accentSurface, radius = 14))
-                addState(intArrayOf(), ui.shape(android.graphics.Color.TRANSPARENT))
+                addState(intArrayOf(android.R.attr.state_activated), ui.shape(ui.accentSurface, ui.accent, radius = 10))
+                addState(intArrayOf(), ui.shape(ui.fieldSurface, radius = 10))
             }
             addView(icon, LayoutParams(ui.dp(40), ui.dp(40)))
             addView(LinearLayout(activity).apply {

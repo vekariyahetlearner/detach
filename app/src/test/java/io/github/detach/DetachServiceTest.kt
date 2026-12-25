@@ -47,6 +47,8 @@ class DetachServiceTest {
     private lateinit var cover: FeedCover
 
     @Before fun setup() {
+        Guard.clear()
+        OnboardingGrace.clear()
         ForegroundServiceShadow.activeRoot = null
         ForegroundServiceShadow.disabled = false
         service = Robolectric.buildService(DetachService::class.java).create().get()
@@ -65,6 +67,8 @@ class DetachServiceTest {
     }
 
     @After fun cleanup() {
+        Guard.clear()
+        OnboardingGrace.clear()
         Inspector.tracing = false
         service.onDestroy()
         shadowOf(Looper.getMainLooper()).idle()
@@ -161,6 +165,75 @@ class DetachServiceTest {
         foreground(Screen("com.android.settings").node(text = "Use TalkBack"))
         evaluate()
         assertFalse(value("guardOn") as Boolean)
+    }
+
+    @Test fun `onboarding grace unlocks App info during setup only when eligible and never unlocks Use Detach`() {
+        android.provider.Settings.Global.putInt(service.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 1)
+        OnboardingGrace.grant(service)
+        assertTrue(OnboardingGrace.isGranted(service))
+        foreground(Screen("com.android.settings").node(text = "Detach").node(text = "Uninstall"))
+        evaluate()
+        assertFalse(value("guardOn") as Boolean)
+
+        foreground(Screen("com.android.settings").node(text = "Use Detach"))
+        evaluate()
+        assertTrue(value("guardOn") as Boolean)
+
+        service.getSharedPreferences("protection_setup", Context.MODE_PRIVATE).edit().putBoolean("finished", true).commit()
+        foreground(Screen("com.android.settings").node(text = "Detach").node(text = "Uninstall"))
+        evaluate()
+        assertTrue(value("guardOn") as Boolean)
+    }
+
+    @Test fun `onboarding grace is refused when Focus, password, or exhausted allowance is active`() {
+        android.provider.Settings.Global.putInt(service.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 1)
+        FocusSession.start(service, 1)
+        OnboardingGrace.grant(service)
+        assertFalse(OnboardingGrace.isGranted(service))
+        FocusSession.end(service)
+
+        Lock(service).set("secret")
+        OnboardingGrace.grant(service)
+        assertFalse(OnboardingGrace.isGranted(service))
+        Lock(service).clear()
+
+        assertTrue(BreatherBudget.charge(service, 30))
+        OnboardingGrace.grant(service)
+        assertFalse(OnboardingGrace.isGranted(service))
+    }
+
+    @Test fun `whole app covers state why an app is blocked`() {
+        val settings = Settings(service)
+        settings.addPermanentBlocks(setOf("example.perm"))
+        foreground(Screen("example.perm"))
+        evaluate()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(cover.isShowing)
+        val label = FeedCover::class.java.getDeclaredField("shownLabel").apply { isAccessible = true }.get(cover) as String
+        assertEquals("Permanently blocked in Detach", label)
+
+        settings.focusBlockedPackages = setOf("example.focus")
+        FocusSession.start(service, 5)
+        foreground(Screen("example.focus"))
+        evaluate()
+        shadowOf(Looper.getMainLooper()).idle()
+        val focusLabel = FeedCover::class.java.getDeclaredField("shownLabel").apply { isAccessible = true }.get(cover) as String
+        assertEquals("Blocked for this Focus session", focusLabel)
+    }
+
+    @Test fun `redirect actions show throttled feedback toasts for Shorts and Reels`() {
+        val snap = Screen(Targets.YOUTUBE).node(id = "shorts_player_container").snap()
+        foreground(snap.let { Screen(Targets.YOUTUBE).node(id = "shorts_player_container") })
+        DetachService::class.java.getDeclaredMethod("execute", Action::class.java, Snap::class.java, Long::class.javaPrimitiveType)
+            .apply { isAccessible = true }.invoke(service, Action.Back("YouTube Short"), snap, 5_000L)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Shorts blocked by Detach", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+
+        org.robolectric.shadows.ShadowToast.reset()
+        DetachService::class.java.getDeclaredMethod("execute", Action::class.java, Snap::class.java, Long::class.javaPrimitiveType)
+            .apply { isAccessible = true }.invoke(service, Action.Back("YouTube Short"), snap, 5_500L)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
     }
 
     @Test fun `Focus prevents uninstalling Detach even with an earlier unlock`() {

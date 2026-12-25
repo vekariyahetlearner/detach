@@ -14,24 +14,31 @@ internal object PermanentBlockConfirmation {
     fun create(activity: Activity, apps: List<String>, confirm: () -> Boolean): AlertDialog {
         val ui = Ui(activity)
         val phrase = "BLOCK"
-        val prompt = ui.note("You can’t unselect these apps in Detach. Type $phrase to confirm.").apply {
+        val prompt = ui.note("This cannot be undone inside Detach. Type $phrase to confirm.").apply {
             id = View.generateViewId()
         }
-        val field = ui.style(EditText(activity)).apply {
+        val field = ui.styleInputBox(EditText(activity)).apply {
             id = View.generateViewId()
-            hint = "Confirmation text"
+            hint = "Type $phrase"
             isSingleLine = true
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         }
         prompt.labelFor = field.id
+        val appBox = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ui.shape(ui.fieldSurface, ui.cardBorder, 10)
+            setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
+            addView(ui.text(apps.joinToString("\n"), strong = true))
+        }
         val content = ScrollView(activity).apply {
             addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPaddingRelative(ui.dp(22), ui.dp(8), ui.dp(22), 0)
-                addView(ui.text(apps.joinToString("\n"), strong = true))
-                addView(ui.space(10))
+                addView(appBox)
+                addView(ui.space(12))
                 addView(prompt)
+                addView(ui.space(8))
                 addView(field)
             })
         }

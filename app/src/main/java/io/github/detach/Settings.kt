@@ -115,6 +115,16 @@ class Settings(context: Context) {
         value.length <= 255 && value.matches(PACKAGE_NAME) &&
             value !in Targets.READABLE && value !in Targets.SYSTEM_UI && value != "io.github.detach"
 
+    /** Whether changing rules requires the Detach password when one is set. */
+    var lockRules by flag("lock_rules", default = true)
+
+    /** Whether exhausting the daily break budget locks rules and App info until midnight. */
+    var lockStrictness: LockStrictness
+        get() = runCatching {
+            LockStrictness.valueOf(p.getString("lock_strictness", LockStrictness.STANDARD.name) ?: LockStrictness.STANDARD.name)
+        }.getOrDefault(LockStrictness.STANDARD)
+        set(value) { p.edit().putString("lock_strictness", value.name).apply() }
+
     /** How long a pause for payments lasts, in minutes (1 to 60). */
     var pauseMinutes: Int
         get() = runCatching { p.getInt("pause_minutes", 5) }.getOrDefault(5).coerceIn(1, 60)

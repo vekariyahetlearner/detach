@@ -1,6 +1,6 @@
 # Using Detach
 
-Use the bottom navigation to switch between **Sessions** for Focus and Breather, **Limits** for app controls, **Payments** for payment pauses and the widget, and **Settings** for permissions, passwords and diagnostics.
+Use the bottom navigation to switch between **Home** for **Focus session**, **What’s blocked**, and **Unblock feeds briefly**, **Blocklist** for social feeds and blocked apps, and **Settings** for lock controls, payment compatibility, setup, and diagnostics.
 
 ## Protection status
 
@@ -15,9 +15,9 @@ Use the bottom navigation to switch between **Sessions** for Focus and Breather,
 
 ## Focus mode
 
-In **Sessions → Focus mode**, tap **Choose apps to block**, select one or more apps and save. Tap **Set Focus duration**, choose hours, minutes and seconds, then tap **Start Focus**. Your old list of allowed apps is ignored. The new selection starts empty.
+In **Home → Focus mode**, tap **Choose apps to block**, select one or more apps and save. Tap **Start Focus**, pick a preset or custom duration, then tap **Start Focus**. Your old list of allowed apps is ignored. The new selection starts empty.
 
-Detach remains available during Focus. Opening a selected app shows the same full-window cover as App Block, including when you follow a link or tap a notification. Your usual app blocks and feed filters still apply. You can leave a covered app using Android’s navigation controls.
+Detach remains available during Focus. Opening a selected app shows the full-window cover stating it is blocked for this Focus session, including when you follow a link or tap a notification. Your usual app blocks and feed filters still apply. You can leave a covered app using Android’s navigation controls.
 
 Opening Detach during Focus shows the remaining time and lets you add apps to the Focus blocklist. Apps already selected cannot be removed until Focus ends. A selected app stays blocked if it is uninstalled and reinstalled during the session. Detach hides its **Open Accessibility** control, and the separate protection for **Use Detach** continues after Focus ends. Other accessibility services and unrelated Settings pages remain available. Payment pauses are unavailable during Focus. Once the timer ends, temporary blocks are lifted automatically and your selections are saved for next time.
 
@@ -25,19 +25,19 @@ Tap **Add Focus widget** to put the timer on your home screen. Tap its time to c
 
 This is Accessibility-based enforcement, not Device Owner kiosk mode. Android can still be escaped by force-stopping/uninstalling Detach or safe mode; managed-device Lock Task is required for hardware-level lockdown.
 
-Focus supports up to 99 days, 23 hours, 59 minutes and 59 seconds. Tap Instagram in the Focus app list to choose **Chat only** for messages and shared reels or **Complete block** for the whole app. Tap **Apply**, then **Save** the app list. To edit the mode before starting Focus, tap Instagram again. A separate whole-app block takes priority. The widget always shows **DD:HH:MM:SS**, including zero days. It counts down during Focus or a payment pause.
+Focus supports up to 99 days, 23 hours, 59 minutes and 59 seconds. Tap Instagram in the Focus app list to choose **Chat only** for messages and shared reels or **Complete block** for the whole app. Tap **Apply**, then **Save** the app list. To edit the mode before starting Focus, tap Instagram again. A separate whole-app block takes priority. The widget formats timers as **MM:SS**, **H:MM:SS**, or **DDd HH:MM:SS** for multi-day sessions, and counts down during Focus or a payment pause.
 
-## Timed blocks
+## Blocked apps (Always, Timed & Permanent)
 
-Under **Limits → Timed blocks**, choose one or more apps, then select a duration or a local end date and time. Each app keeps its later deadline if blocks overlap. Blocks apply while protection is on. Expiry leaves any other blocks in place.
+Under **Blocklist → Blocked apps**, tap **Block an app** to choose how Detach blocks an app:
 
-## Permanent Block
-
-Go to **Limits → Permanent Block**, select apps, and review the package names before typing **BLOCK**. These apps use the same whole-app block as **Blocked apps**. After confirmation, Detach shows only the count of permanent blocks and hides their names from app pickers and summaries. The list is stored with Detach’s local settings. Clearing Detach’s data or uninstalling Detach removes the list.
+- **Block until I turn it off:** Always blocked while protection is on; can be removed with **Remove** on the card.
+- **Block for a set time:** Select a duration or a local end date and time. Each app keeps its later deadline if blocks overlap, and stays active until expiry.
+- **Block permanently:** Review the package names and type **BLOCK**. These apps stay locked in the list with a **Permanent** badge and cannot be unselected inside Detach. Clearing Detach’s data or uninstalling Detach removes the list.
 
 ## Instagram controls
 
-The **main switch** turns all Instagram blocking on or off. **Customize Instagram** shows the individual controls:
+The **main switch** turns all Instagram blocking on or off. **Customize Instagram rules** shows the individual controls:
 
 | Switch | What it does | What still works |
 |---|---|---|
@@ -69,11 +69,11 @@ Some payment apps refuse to open while an accessibility service is enabled. A pa
 
 **Deliberate safety tradeoff:** automatic payment pauses do not ask for a password. Anyone can open a selected payment app to pause protection, then use Instagram/YouTube or disable/uninstall Detach. This is not tamper-proof banking detection. Timer-only mode cannot know whether banking has finished and may re-enable Accessibility while a bank is open; select enough time or do not grant automatic-resume permission. Optional detection can defer for fresh selected-bank evidence, not certify every banking flow. Configure selected apps and modes accordingly.
 
-## Take a breather
+## Unblock feeds briefly
 
-Choose **Start a breather** and scroll the wheel to 1–60 minutes; the dialog shows when it will end. A breather unblocks every Instagram and YouTube restriction. Starting or extending requires a fresh Detach password or enrolled biometric; there is no credential-free wait or phone-PIN fallback. Configure a password first if biometrics are unavailable.
+Choose **Unblock feeds briefly** and scroll the wheel to 1–60 minutes; the dialog shows when it locks back. This temporarily pauses Instagram and YouTube feed filters while keeping whole-app blocks locked. Starting or extending requires a fresh Detach password or enrolled biometric; there is no credential-free wait or phone-PIN fallback. Configure a password first if biometrics are unavailable.
 
-Extending picks a new length that replaces the time left. Permanent switches and protected Settings remain unchanged. **End breather now** restores usual restrictions early; expiry reevaluates the active screen without needing another social-app event. A payment pause takes priority and the breather clock does not stop during it. Reboot, app process restart, invalid state or clock inconsistency ends a breather safely.
+Extending picks a new length that replaces the time left. Permanent switches and protected Settings remain unchanged. **Lock feeds again** restores usual restrictions early; expiry reevaluates the active screen without needing another social-app event. If **Strict midnight lock** is enabled under **Settings → Security → App lock**, exhausting your daily feed unblock allowance locks rule edits and App info until midnight. A payment pause takes priority and the timer does not stop during it. Reboot, app process restart, invalid state or clock inconsistency restores filters safely.
 
 ## Password lock
 

@@ -15,7 +15,7 @@
         android:importantForAccessibility="no"
         android:padding="2dp"
         android:src="@drawable/ic_sessions"
-        android:tint="@color/ink" />
+        android:tint="@color/on_primary_fill" />
 
     <TextView
         android:id="@+id/focus_widget_label"

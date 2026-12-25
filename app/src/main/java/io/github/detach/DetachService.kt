@@ -72,6 +72,8 @@ class DetachService : AccessibilityService() {
     private var pausedUntil = 0L
     private var loadingSince = 0L
     private var lastFocusCountdownSecond = -1L
+    private var lastFeedbackAt = 0L
+    private var lastFeedbackText: String? = null
     private val recentActions = ArrayDeque<Long>()
     @Volatile private var coverOn = false
     @Volatile private var guardOn = false
@@ -438,7 +440,7 @@ class DetachService : AccessibilityService() {
             val (width, height) = screenSize()
             val bounds = Rect().also { root.getBoundsInScreen(it) }
             if (bounds.intersect(wholeAppScreenBounds(width, height)) && !bounds.isEmpty) {
-                showCover(CoverFrame(pkg, bounds, WHOLE_APP_LABEL))
+                showCover(CoverFrame(pkg, bounds, wholeAppLabel(pkg), wholeApp = true))
             } else hideCover()
             return
         }
@@ -478,7 +480,11 @@ class DetachService : AccessibilityService() {
             val snap = Snap(root, w, h)
             val switchPage = Guard.isDetachAccessibilityPage(snap)
             val locked = if (switchPage) !switchAccess.granted()
-                else Guard.isProtectedScreen(snap) && (FocusSession.active(this) || BreatherBudget.restrictionsLocked(this) || !Guard.isGranted())
+                else Guard.isProtectedScreen(snap) && (
+                    FocusSession.active(this) ||
+                    BlockPolicy.strictMidnightLockActive(this) ||
+                    (!Guard.isGranted() && !OnboardingGrace.isGranted(this))
+                )
             if (locked) {
                 showGuard(pkg!!, win, switchPage)
             } else hideGuard()
@@ -550,14 +556,41 @@ class DetachService : AccessibilityService() {
         cooldownUntil = now + 700
         health.lastAction(a.reason)
         if (BuildConfig.DEBUG && Inspector.tracing) android.util.Log.i(Inspector.TAG, "ACTION ${a::class.simpleName}: ${a.reason}")
-        when (a) {
-            is Action.Back -> performGlobalAction(GLOBAL_ACTION_BACK)
-            is Action.ToDms -> goToDms(snap)
-            is Action.Click -> if (!runCatching { a.node.node.performAction(AccessibilityNodeInfo.ACTION_CLICK) }.getOrDefault(false)) {
-                if (!pausing && foreground() == snap.pkg) performGlobalAction(GLOBAL_ACTION_BACK)
+        val acted = when (a) {
+            is Action.Back -> {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                true
             }
+            is Action.ToDms -> {
+                goToDms(snap)
+                true
+            }
+            is Action.Click -> if (runCatching { a.node.node.performAction(AccessibilityNodeInfo.ACTION_CLICK) }.getOrDefault(false)) {
+                true
+            } else if (!pausing && foreground() == snap.pkg) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                true
+            } else false
         }
+        if (acted) showActionFeedback(a, now)
         requestEval(80)
+    }
+
+    private fun wholeAppLabel(pkg: String): String =
+        BlockPolicy.resolve(this, pkg)?.coverText(this) ?: WHOLE_APP_LABEL
+
+    private fun showActionFeedback(action: Action, now: Long) {
+        val message = action.feedbackText()
+        if (now - lastFeedbackAt < 1_200L) return
+        if (message == lastFeedbackText && now - lastFeedbackAt < 2_500L) return
+        lastFeedbackAt = now
+        lastFeedbackText = message
+        main.post {
+            if (pausing || Pause.isPending(this)) return@post
+            val current = foreground()
+            if (current in settings.paymentPackages || current in Targets.PAYMENT_DEFAULTS) return@post
+            android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun goToDms(snap: Snap) {
@@ -639,7 +672,7 @@ class DetachService : AccessibilityService() {
                 requestEval(immediate = true)
                 return@post
             }
-            guard.show(pw, bio, window, BreatherBudget.restrictionsLocked(this), switchPage, FocusSession.active(this))
+            guard.show(pw, bio, window, BlockPolicy.strictMidnightLockActive(this), switchPage, FocusSession.active(this))
         }
         if (first && !coverOn) worker.postDelayed(watchdog, WATCHDOG_MS)
         if (first) health.lastAction("protected Detach's settings page")
@@ -665,7 +698,7 @@ class DetachService : AccessibilityService() {
             android.widget.Toast.makeText(this, "Detach settings are locked while Focus is active.", android.widget.Toast.LENGTH_LONG).show()
             return
         }
-        if (BreatherBudget.restrictionsLocked(this)) {
+        if (BlockPolicy.strictMidnightLockActive(this)) {
             android.widget.Toast.makeText(this, "Detach settings are locked until the daily allowance resets.", android.widget.Toast.LENGTH_LONG).show()
             return
         }
@@ -713,7 +746,7 @@ class DetachService : AccessibilityService() {
                 return@post
             }
             val blocked = frame.pkg in settings.enforcedBlockedPackages
-            if (blocked != (frame.label == WHOLE_APP_LABEL)) {
+            if (blocked != frame.wholeApp) {
                 requestEval(immediate = true)
                 return@post
             }

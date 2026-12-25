@@ -3,6 +3,8 @@ package io.github.detach
 import android.content.Context
 import android.os.Bundle
 import android.os.CountDownTimer
+import android.view.Gravity
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
@@ -37,21 +39,25 @@ class UnlockActivity : ThemedActivity() {
         }
         val lock = Lock(this)
         biometric = Auth.biometricAvailable(this)
-        // The keyboard would sit behind the fingerprint prompt; it comes up with "Use password".
         if (biometric) window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
         val ui = Ui(this)
 
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(24), ui.dp(28), ui.dp(24), ui.dp(16))
+            setPadding(ui.dp(24), ui.dp(24), ui.dp(24), ui.dp(18))
         }
-        col.addView(ui.icon(R.drawable.ic_lock, 28, ui.accent))
-        col.addView(ui.space(20))
-        col.addView(ui.text("A deliberate change", 23f, strong = true).apply { isAccessibilityHeading = true })
-        col.addView(ui.space(8))
-        col.addView(ui.text("Unlock Detach settings", 14f, ui.accent, true))
-        msg = ui.text("", 15f, ui.sub).apply {
-            setPadding(0, ui.dp(12), 0, ui.dp(20))
+        col.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(ui.icon(R.drawable.ic_lock, 20, ui.accent))
+            addView(LinearLayout(this@UnlockActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPaddingRelative(ui.dp(12), 0, 0, 0)
+                addView(ui.display("A deliberate change", 20f).apply { isAccessibilityHeading = true })
+                addView(ui.text("Unlock Detach settings", 13.5f, ui.accent, strong = true))
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        })
+        msg = ui.text("", 14.5f, ui.sub).apply {
+            setPadding(0, ui.dp(14), 0, ui.dp(18))
         }
         col.addView(msg)
         val buttons = LinearLayout(this).apply {
@@ -60,14 +66,15 @@ class UnlockActivity : ThemedActivity() {
         }
         ok = ui.primary("Unlock") { }
         buttons.addView(ok)
+        buttons.addView(ui.space(6))
         buttons.addView(ui.quiet("Keep settings locked") { finish() })
 
         when {
             lock.isSet -> {
                 msg.text = if (biometric) {
-                    "Use your fingerprint or enter your Detach password. You'll then have 2 minutes to change Detach's system settings."
+                    "Confirm with your fingerprint or Detach password. Settings will unlock for 2 minutes."
                 } else {
-                    "Enter your Detach password. You'll then have 2 minutes to change Detach's system settings."
+                    "Enter your Detach password. Settings will unlock for 2 minutes."
                 }
                 val field = passwordEditText(this, "Password")
                 input = field
@@ -92,7 +99,7 @@ class UnlockActivity : ThemedActivity() {
                 if (!biometric) field.requestFocus()
             }
             biometric -> {
-                msg.text = "Confirm with your fingerprint. You'll then have 2 minutes to change Detach's system settings."
+                msg.text = "Confirm with your fingerprint. Settings will unlock for 2 minutes."
                 ok.text = "Unlock"
                 ok.setOnClickListener { askBiometric() }
             }
@@ -114,7 +121,6 @@ class UnlockActivity : ThemedActivity() {
 
     private fun askBiometric() = Auth.confirm(
         this, "Unlock Detach settings",
-        // "Use password", or the fingerprint can't be used right now.
         fallback = { input?.let { showKeyboard(it) } ?: startWait() },
     ) { granted() }
 
@@ -129,7 +135,7 @@ class UnlockActivity : ThemedActivity() {
     /** No password (and no usable fingerprint): make them wait. */
     private fun startWait() {
         if (timer != null) return
-        msg.text = "Take a breath. If you still want to change Detach's system settings after the wait, you'll have 2 minutes."
+        msg.text = "Take a breath. After waiting, you’ll have 2 minutes to adjust Detach’s system settings."
         ok.isEnabled = false
         ok.text = "Wait 30"
         ok.setOnClickListener { granted() }
@@ -150,7 +156,7 @@ class UnlockActivity : ThemedActivity() {
             finish()
             return
         }
-        if (BreatherBudget.restrictionsLocked(this)) {
+        if (BlockPolicy.strictMidnightLockActive(this)) {
             android.widget.Toast.makeText(this, "Detach settings are locked until the daily allowance resets.", android.widget.Toast.LENGTH_LONG).show()
             finish()
             return
@@ -161,7 +167,6 @@ class UnlockActivity : ThemedActivity() {
 
     override fun onStop() {
         super.onStop()
-        // Leaving the screen resets the wait, so it can't run out in the background.
         timer?.cancel()
         Auth.cancel()
         if (!isFinishing) finish()

@@ -1,6 +1,7 @@
 package io.github.detach
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.SystemClock
@@ -9,6 +10,42 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ScrollView
+
+/**
+ * Temporary grace while first-run setup is incomplete and no password or Focus session is active.
+ * Lets users finish Step 2 (Battery / App info) without GuardOverlay locking them out mid-setup.
+ */
+internal object OnboardingGrace {
+    const val WINDOW_MS = 2 * 60_000L
+
+    @Volatile private var until = 0L
+
+    fun grant(context: Context) {
+        until = if (isEligible(context)) SystemClock.elapsedRealtime() + WINDOW_MS else 0L
+    }
+
+    fun isGranted(context: Context): Boolean {
+        if (until == 0L) return false
+        if (!isEligible(context) || SystemClock.elapsedRealtime() >= until) {
+            until = 0L
+            return false
+        }
+        return true
+    }
+
+    fun clear() {
+        until = 0L
+    }
+
+    private fun isEligible(context: Context): Boolean {
+        val setupFinished = context.getSharedPreferences("protection_setup", Context.MODE_PRIVATE)
+            .getBoolean("finished", false)
+        return !setupFinished &&
+            !FocusSession.active(context) &&
+            !Lock(context).isSet &&
+            !BreatherBudget.restrictionsLocked(context)
+    }
+}
 
 /**
  * Makes Detach hard to switch off on impulse.
@@ -29,6 +66,10 @@ object Guard {
 
     fun grant() {
         grantedUntil = SystemClock.elapsedRealtime() + GRANT_MS
+    }
+
+    internal fun clear() {
+        grantedUntil = 0L
     }
 
     private const val NAME = "Detach"
@@ -158,11 +199,11 @@ class GuardOverlay internal constructor(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(ui.dp(28), ui.dp(32), ui.dp(28), ui.dp(32))
-            addView(ui.illustration(R.drawable.overlay_guard, 224))
-            addView(ui.text("Detach is protected", 24f, strong = true).apply {
+            addView(ui.illustration(R.drawable.overlay_guard, 210))
+            addView(ui.display("Detach is protected", 24f).apply {
                 gravity = Gravity.CENTER
                 isAccessibilityHeading = true
-                setPadding(0, ui.dp(20), 0, ui.dp(12))
+                setPadding(0, ui.dp(20), 0, ui.dp(10))
             })
             val confirmation = when {
                 passwordSet && biometric -> "your fingerprint or Detach password"
@@ -174,11 +215,11 @@ class GuardOverlay internal constructor(
                 switchPage -> "Keep Detach on to protect your Focus sessions and app blocks."
                 focusActive -> "Detach cannot be uninstalled or modified while Focus is active."
                 strict -> "Detach settings are locked until your daily allowance resets."
-                else -> "Turning Detach off, force-stopping, clearing or uninstalling it needs $confirmation."
+                else -> "Turning Detach off, force-stopping, clearing, or uninstalling it requires $confirmation."
             }
-            addView(ui.text(message, 15f, ui.sub).apply {
+            addView(ui.note(message).apply {
                 gravity = Gravity.CENTER
-                setPadding(0, 0, 0, ui.dp(24))
+                setPadding(ui.dp(8), 0, ui.dp(8), ui.dp(24))
             })
             addView(ui.primary("Go back") { if (view != null) onGoBack() })
             addView(ui.space(8))
@@ -194,7 +235,11 @@ class GuardOverlay internal constructor(
                         onSwitchAccess()
                     }
                 }
-                val notice = ui.note("This reveals the Android switch immediately. Turning Detach off stops all blocking.")
+                val notice = ui.note("This reveals the Android switch immediately. Turning Detach off stops all blocking.").apply {
+                    background = ui.shape(ui.fieldSurface, ui.cardBorder, 12)
+                    setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
+                    gravity = Gravity.CENTER
+                }
                 notice.visibility = View.GONE
                 confirm.visibility = View.GONE
                 addView(ui.quiet("Emergency access") {
@@ -202,7 +247,9 @@ class GuardOverlay internal constructor(
                     confirm.visibility = View.VISIBLE
                     confirm.requestFocus()
                 })
+                addView(ui.space(6))
                 addView(notice)
+                addView(ui.space(8))
                 addView(confirm)
             } else if (!strict && !focusActive) addView(ui.quiet(unlockLabel) { if (view != null) onUnlock() })
         }

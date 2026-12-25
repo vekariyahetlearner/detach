@@ -81,13 +81,13 @@ object StatusNotifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val title = when {
-            !paused && breather > 0L -> "Breather active"
+            !paused && breather > 0L -> "Feeds temporarily unblocked"
             !paused -> "Protection is on"
             expired -> "Protection is still paused"
             else -> "Protection paused"
         }
         val text = when {
-            !paused && breather > 0L -> "Selected features available for up to ${(breather + 59_999L) / 60_000L} min · usual limits return automatically"
+            !paused && breather > 0L -> "Instagram and YouTube feeds open for up to ${(breather + 59_999L) / 60_000L} min · blocked apps stay locked"
             !paused -> "On-device protection · you're in control"
             expired -> "Timer is due. If protection has not resumed, open Detach."
             Pause.canSelfEnable(app) -> "Automatic resume after ${Pause.untilText(app)} · open Detach to resume sooner"

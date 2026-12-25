@@ -99,7 +99,6 @@ class FeedCover(
             if (runCatching { wm.addView(v, lp) }.isFailure) return
             view = v
         } else {
-            // Same window, new text/size: no gap where content could flash through
             v.requestLayout()
             if (runCatching { wm.updateViewLayout(v, lp) }.isFailure) { hide(); return }
         }
@@ -138,22 +137,24 @@ class FeedCover(
             scaleType = ImageView.ScaleType.FIT_CENTER
             artView = this
         }
-        val heading = ui.display("", 34f).apply {
+        val heading = ui.display("", 30f).apply {
             headingView = this
             gravity = Gravity.CENTER
             textAlignment = View.TEXT_ALIGNMENT_CENTER
-            setPadding(ui.dp(12), ui.dp(14), ui.dp(12), ui.dp(6))
+            setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(6))
         }
         val message = ui.text("", 15f, ui.sub).apply {
             gravity = Gravity.CENTER
             textAlignment = View.TEXT_ALIGNMENT_CENTER
-            setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(12))
+            setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(14))
             labelView = this
         }
-        val remaining = ui.text("", 18f, strong = true).apply {
+        val remaining = ui.pill("", ui.accent, ui.accentSurface).apply {
+            textSize = 14.5f
+            fontFeatureSettings = "tnum"
             gravity = Gravity.CENTER
             textAlignment = View.TEXT_ALIGNMENT_CENTER
-            setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(14))
+            setPaddingRelative(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8))
             visibility = View.GONE
             remainingView = this
         }
@@ -163,20 +164,21 @@ class FeedCover(
             addView(art, LinearLayout.LayoutParams(ui.dp(320), ui.dp(246)))
             addView(heading, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             addView(message, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            addView(remaining, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            addView(remaining, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = ui.dp(14)
+            })
         }
         return object : LinearLayout(service) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                // Reserve space for real text and actions first, even with large fonts or split screen.
                 val width = MeasureSpec.getSize(widthMeasureSpec)
                 val height = MeasureSpec.getSize(heightMeasureSpec)
                 val wrap = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
                 val limit = MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST)
                 message.measure(widthMeasureSpec, wrap)
-                if (remaining.visibility == VISIBLE) remaining.measure(widthMeasureSpec, wrap)
+                if (remaining.visibility == VISIBLE) remaining.measure(limit, wrap)
                 val button = getChildAt(1)
                 var room = height - message.measuredHeight -
-                    (if (remaining.visibility == VISIBLE) remaining.measuredHeight else 0) - ui.dp(24)
+                    (if (remaining.visibility == VISIBLE) remaining.measuredHeight + ui.dp(14) else 0) - ui.dp(24)
                 if (button.visibility == VISIBLE) {
                     button.measure(limit, wrap)
                     room -= button.measuredHeight
@@ -196,7 +198,7 @@ class FeedCover(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setBackgroundColor(ui.bg)
-            isClickable = true // swallow every touch on the feed area
+            isClickable = true
             isFocusable = false
             addView(content, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             addView(ui.secondary("") { buttonAction?.invoke() }.apply {

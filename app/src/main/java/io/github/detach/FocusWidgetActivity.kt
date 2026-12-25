@@ -1,7 +1,7 @@
 package io.github.detach
 
-import android.os.Bundle
 import android.content.Intent
+import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -26,28 +26,31 @@ class FocusWidgetActivity : ThemedActivity() {
         val ui = Ui(this)
         val duration = FocusDurationPicker(this, state?.getLong("draft", lastDuration) ?: lastDuration)
         picker = duration
-        val preview = ui.display("", 27f, ui.accent).apply {
+        val preview = ui.display("", 30f, ui.accent).apply {
             gravity = Gravity.CENTER
             fontFeatureSettings = "tnum"
         }
         val start = ui.primary("Start Focus") { start(duration.seconds) }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ui.dp(18), ui.dp(18), ui.dp(18), ui.dp(12))
+            setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(14))
             addView(LinearLayout(this@FocusWidgetActivity).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(ui.badge(R.drawable.ic_sessions))
-                addView(ui.display("Focus duration", 24f).apply {
+                addView(ui.icon(R.drawable.ic_sessions, 20, ui.fg))
+                addView(ui.display("Focus duration", 20f).apply {
                     isAccessibilityHeading = true
-                    setPaddingRelative(ui.dp(10), 0, 0, 0)
+                    setPaddingRelative(ui.dp(12), 0, 0, 0)
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
-            addView(ui.space(12))
-            addView(ui.note("Selected apps will stay restricted until the timer ends. You can add more blocked apps in Detach."))
+            addView(ui.space(10))
+            addView(ui.note("Selected apps stay locked until the timer ends and cannot be ended early."))
+            addView(ui.space(10))
             addView(preview)
+            addView(ui.space(8))
             addView(duration.view)
             addView(ui.space(16))
             addView(start)
+            addView(ui.space(6))
             addView(ui.quiet("Cancel") { finish() })
         }
         duration.onChange {

@@ -5,39 +5,41 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Typeface
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings as SysSettings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
-import android.provider.Settings as SysSettings
 
 @Suppress("DEPRECATION")
 class MainActivity : ThemedActivity() {
-    private enum class Page(val label: String, val description: String, val icon: Int) {
-        SESSIONS("Sessions", "Set a focus timer or take a breather.", R.drawable.ic_sessions),
-        LIMITS("Limits", "Filter feeds and block entire apps.", R.drawable.ic_limits),
-        PAYMENTS("Payments", "Pause protection when you need to pay.", R.drawable.ic_payments),
-        SETTINGS("Settings", "Permissions, protection, and diagnostics.", R.drawable.ic_settings),
+    internal enum class Page(val label: String, val description: String, val icon: Int) {
+        HOME("Home", "Focus sessions, active limits, and temporary feed passes", R.drawable.ic_sessions),
+        BLOCKLIST("Blocklist", "Choose what Detach hides in apps and blocks completely", R.drawable.ic_limits),
+        SETTINGS("Settings", "Locks, payment pauses, setup, and diagnostics", R.drawable.ic_settings),
     }
 
-    private lateinit var settings: Settings
-    private lateinit var lock: Lock
+    internal lateinit var settings: Settings
+    internal lateinit var lock: Lock
+    internal val ui by lazy { Ui(this) }
+    internal val setupPrefs by lazy { getSharedPreferences("protection_setup", MODE_PRIVATE) }
     private lateinit var root: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var navigation: LinearLayout
-    private val ui by lazy { Ui(this) }
     private var unlocked = false
     private var silent = false
     private var rendered = false
-    private var page = Page.SESSIONS
+    private var page = Page.HOME
     private val pageScroll = mutableMapOf<Page, Int>()
     private var pageChanged = true
     private var revealDiagnostics = false
@@ -49,13 +51,16 @@ class MainActivity : ThemedActivity() {
     private var visitActive = false
     private var backCallback: android.window.OnBackInvokedCallback? = null
 
+    internal val isUnlockedForVisit: Boolean get() = unlocked
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         LegacyCleanup.run(this)
+        SettingsMigration.run(this)
         settings = Settings(this)
         lock = Lock(this)
         expanded.addAll(savedInstanceState?.getStringArrayList("expanded") ?: emptyList())
-        page = Page.entries.find { it.name == savedInstanceState?.getString("page") } ?: Page.SESSIONS
+        page = Page.entries.find { it.name == savedInstanceState?.getString("page") } ?: Page.HOME
         Page.entries.forEach { pageScroll[it] = savedInstanceState?.getInt("scroll-${it.name}") ?: 0 }
         revealDiagnostics = savedInstanceState?.getBoolean("revealDiagnostics") ?: (intent?.action == Health.ACTION_DIAGNOSTICS)
         if (revealDiagnostics) {
@@ -66,7 +71,7 @@ class MainActivity : ThemedActivity() {
         window.decorView.setBackgroundColor(ui.bg)
         root = column().apply {
             val side = maxOf(ui.dp(20), ui.dp((resources.configuration.screenWidthDp - 640) / 2))
-            setPadding(side, ui.dp(18), side, ui.dp(24))
+            setPadding(side, ui.dp(16), side, ui.dp(24))
         }
         scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -75,20 +80,16 @@ class MainActivity : ThemedActivity() {
             isVerticalScrollBarEnabled = false
             addView(root)
         }
+        val navSide = maxOf(ui.dp(12), ui.dp((resources.configuration.screenWidthDp - 640) / 2))
         navigation = LinearLayout(this).apply {
-            setPadding(ui.dp(5), ui.dp(5), ui.dp(10), ui.dp(10))
-            background = ui.raised(ui.surface, 24)
+            setPadding(navSide, ui.dp(6), navSide, ui.dp(6))
+            setBackgroundColor(ui.surface)
         }
         val shell = column().apply {
             setBackgroundColor(ui.bg)
             addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            val side = maxOf(ui.dp(10), ui.dp((resources.configuration.screenWidthDp - 660) / 2))
-            addView(navigation, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginStart = side
-                marginEnd = side
-                topMargin = ui.dp(5)
-                bottomMargin = ui.dp(6)
-            })
+            addView(ui.hairline())
+            addView(navigation, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             setOnApplyWindowInsetsListener { view, insets ->
                 if (Build.VERSION.SDK_INT >= 30) {
                     val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
@@ -118,20 +119,20 @@ class MainActivity : ThemedActivity() {
         if (intent.action == Health.ACTION_DIAGNOSTICS) {
             expanded.add("diagnostic-info")
             revealDiagnostics = true
-            navigate(Page.SETTINGS)
+            navigateTo(Page.SETTINGS)
         }
     }
 
     @Deprecated("Used by Android versions before predictive Back")
     override fun onBackPressed() {
-        if (page == Page.SESSIONS) super.onBackPressed() else navigate(Page.SESSIONS)
+        if (page == Page.HOME) super.onBackPressed() else navigateTo(Page.HOME)
     }
 
     private fun rememberScroll() {
         if (!pageChanged && pendingPreDraw == null) pageScroll[page] = scroll.scrollY
     }
 
-    private fun navigate(destination: Page) {
+    internal fun navigateTo(destination: Page) {
         if (destination != page) {
             rememberScroll()
             page = destination
@@ -141,12 +142,24 @@ class MainActivity : ThemedActivity() {
         render()
     }
 
+    internal fun scrollToTop() {
+        scroll.scrollTo(0, 0)
+        pageScroll[page] = 0
+    }
+
+    internal fun completeOnboarding() {
+        setupPrefs.edit().putBoolean("finished", true).remove("onboarding_step").apply()
+        OnboardingGrace.clear()
+        scrollToTop()
+        render()
+    }
+
     private fun buildNavigation() {
         Page.entries.forEach { destination ->
             val item = column().apply {
                 gravity = Gravity.CENTER
-                minimumHeight = ui.dp(62)
-                setPadding(ui.dp(2), ui.dp(4), ui.dp(2), ui.dp(4))
+                minimumHeight = ui.dp(56)
+                setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(6))
                 isFocusable = true
                 contentDescription = destination.label
                 tag = "nav-${destination.name.lowercase(java.util.Locale.ROOT)}"
@@ -156,19 +169,20 @@ class MainActivity : ThemedActivity() {
                         info.className = android.widget.Button::class.java.name
                     }
                 }
-                addView(android.widget.FrameLayout(this@MainActivity).apply {
-                    addView(ui.icon(destination.icon, 23), android.widget.FrameLayout.LayoutParams(ui.dp(23), ui.dp(23), Gravity.CENTER))
-                }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(35)))
-                addView(ui.text(destination.label, 11f, strong = true).apply {
+                addView(FrameLayout(this@MainActivity).apply {
+                    addView(ui.icon(destination.icon, 20), FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), Gravity.CENTER))
+                }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(24)))
+                addView(ui.text(destination.label, 12f, strong = true).apply {
                     gravity = Gravity.CENTER
                     setLineSpacing(0f, 1f)
+                    setPadding(0, ui.dp(4), 0, 0)
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 })
-                setOnClickListener { navigate(destination) }
+                setOnClickListener { navigateTo(destination) }
             }
             navigation.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                marginStart = ui.dp(2)
-                marginEnd = ui.dp(2)
+                marginStart = ui.dp(4)
+                marginEnd = ui.dp(4)
             })
         }
         updateNavigation()
@@ -177,7 +191,7 @@ class MainActivity : ThemedActivity() {
     private fun updateNavigation() {
         if (Build.VERSION.SDK_INT >= 33) {
             backCallback?.let(onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
-            backCallback = if (page == Page.SESSIONS) null else android.window.OnBackInvokedCallback { navigate(Page.SESSIONS) }
+            backCallback = if (page == Page.HOME) null else android.window.OnBackInvokedCallback { navigateTo(Page.HOME) }
             backCallback?.let {
                 onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, it)
             }
@@ -186,13 +200,10 @@ class MainActivity : ThemedActivity() {
             val item = navigation.getChildAt(index) as LinearLayout
             val selected = destination == page
             item.isSelected = selected
-            item.background = ui.ripple(radius = 17)
+            item.background = ui.ripple(if (selected) ui.fieldSurface else Color.TRANSPARENT, radius = 10)
             val indicator = item.getChildAt(0) as ViewGroup
-            indicator.background = if (selected) ui.raised(ui.yellow, 12, 3) else null
-            val inset = if (selected) ui.dp(3) else 0
-            indicator.setPadding(0, 0, inset, inset)
-            (indicator.getChildAt(0) as android.widget.ImageView).imageTintList =
-                ui.colors(if (selected) ui.fg else ui.sub)
+            (indicator.getChildAt(0) as ImageView).imageTintList =
+                ui.colors(if (selected) ui.accent else ui.sub)
             (item.getChildAt(1) as TextView).setTextColor(if (selected) ui.fg else ui.sub)
         }
     }
@@ -202,14 +213,11 @@ class MainActivity : ThemedActivity() {
         render()
     }
 
-    private val setupPrefs by lazy { getSharedPreferences("protection_setup", MODE_PRIVATE) }
     private var waitingSince: Long? = null
     private var lastRunning = false
     private var watchingConnection = false
-    private fun needsRecovery() = waitingSince?.let { android.os.SystemClock.elapsedRealtime() - it >= 10_000L } == true
+    internal fun needsRecovery() = waitingSince?.let { android.os.SystemClock.elapsedRealtime() - it >= 10_000L } == true
 
-    // Only watch the in-process connection while visible. Rebuild the UI on transitions,
-    // not on every tick, so a slow connection doesn't keep replacing buttons under a tap.
     private val connectionTick = object : Runnable {
         override fun run() {
             if (!watchingConnection || isFinishing || isDestroyed) return
@@ -224,6 +232,7 @@ class MainActivity : ThemedActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (setupPrefs.getBoolean("finished", false)) OnboardingGrace.clear()
         visitActive = true
         watchingConnection = true
         Pause.resumeIfDue(this)
@@ -255,7 +264,7 @@ class MainActivity : ThemedActivity() {
         Auth.cancel()
     }
 
-    private fun render() {
+    internal fun render() {
         pendingPreDraw?.let { root.viewTreeObserver.removeOnPreDrawListener(it) }
         val samePage = rendered && !pageChanged && pendingPreDraw == null
         val previousY = if (samePage) scroll.scrollY else pageScroll[page] ?: 0
@@ -269,6 +278,7 @@ class MainActivity : ThemedActivity() {
         root.removeCallbacks(breatherTick)
         root.removeCallbacks(focusTick)
         root.removeAllViews()
+
         val paused = Pause.isPending(this)
         val enabled = serviceEnabled()
         lastRunning = DetachService.isRunning
@@ -280,18 +290,25 @@ class MainActivity : ThemedActivity() {
             enabled -> if (needsRecovery()) "disconnected" else "connecting"
             else -> "off"
         }
-        val guide = page == Page.SESSIONS && !paused && !FocusSession.active(this) &&
+        val guide = page == Page.HOME && !paused && !FocusSession.active(this) &&
             !setupPrefs.getBoolean("finished", false)
-        if (guide) {
-            root.addView(setup(firstRun = true).apply { tag = "welcome" })
-        } else {
-            root.addView(pageHeading().apply { tag = "page-heading" })
-            root.addView(ui.space(14))
+
+        if (!guide) {
+            root.addView(pageHeading(currentStatus, paused).apply { tag = "page-heading" })
+            root.addView(ui.space(16))
         }
-        if (!guide && (page == Page.SESSIONS || paused && page == Page.PAYMENTS || currentStatus != "active" && page == Page.LIMITS)) root.addView(status(paused).apply {
-            tag = "status"
-            if (rendered && currentStatus != lastStatus && !revealDiagnostics) Motion.enter(this)
-        })
+        val showStatusCard = !guide && (
+            paused ||
+                currentStatus != "active" ||
+                (page == Page.HOME && Breather.remainingMs(this) > 0L)
+            )
+        if (showStatusCard) {
+            root.addView(status(paused).apply {
+                tag = "status"
+                if (rendered && currentStatus != lastStatus && !revealDiagnostics) Motion.enter(this)
+            })
+            root.addView(ui.space(16))
+        }
         lastStatus = currentStatus
         if (paused && !Pause.isExpired(this)) {
             root.postDelayed(pauseTick, (Pause.until(this) - System.currentTimeMillis()).coerceAtLeast(0) + 1000)
@@ -299,7 +316,7 @@ class MainActivity : ThemedActivity() {
         if (watchingConnection) root.postDelayed(connectionTick, 1000L)
         val focusLeft = FocusSession.remainingMs(this)
         val nextBlock = settings.timedBlocks.values.minOrNull()?.minus(System.currentTimeMillis())
-        listOfNotNull(nextBlock, focusLeft.takeIf { it > 0 }?.let { if (page == Page.SESSIONS) minOf(it, 1000L) else it })
+        listOfNotNull(nextBlock, focusLeft.takeIf { it > 0 }?.let { if (page == Page.HOME) minOf(it, 1000L) else it })
             .minOrNull()?.let { root.postDelayed(focusTick, it.coerceAtLeast(1L)) }
         val breatherRemaining = Breather.remainingMs(this)
         val budget = BreatherBudget.status(this)
@@ -307,45 +324,15 @@ class MainActivity : ThemedActivity() {
         val resetRemaining = budget?.let { (it.periodEnd - System.currentTimeMillis()).coerceAtLeast(1L) } ?: 0L
         val nextBreatherChange = listOf(breatherRemaining, cooldownRemaining, resetRemaining).filter { it > 0 }.minOrNull()
         if (nextBreatherChange != null) root.postDelayed(breatherTick, nextBreatherChange + 1L)
+
         when (page) {
-            Page.SESSIONS -> {
-                root.addView(ui.space(12))
-                root.addView(focus().apply { tag = "focus" })
-                root.addView(ui.space(12))
-                root.addView(BreatherControls.build(this) {
-                    DetachService.refreshSettings()
-                    Pause.refreshNotification(this)
-                    render()
-                }.apply { tag = "breather" })
+            Page.HOME -> if (guide) {
+                root.addView(OnboardingView.build(this).apply { tag = "welcome" })
+            } else {
+                root.addView(HomeScreen.build(this))
             }
-            Page.LIMITS -> {
-                if (currentStatus != "active") root.addView(ui.space(12))
-                root.addView(instagram().apply { tag = "instagram" })
-                root.addView(ui.space(10))
-                root.addView(youtube().apply { tag = "youtube" })
-                root.addView(ui.space(10))
-                root.addView(blockedApps().apply { tag = "blocked-apps" })
-                root.addView(ui.space(10))
-                root.addView(timedApps().apply { tag = "timed-apps" })
-                root.addView(ui.space(10))
-                root.addView(blockedApps(permanent = true).apply { tag = "permanent-blocks" })
-            }
-            Page.PAYMENTS -> root.addView(payments(paused).apply { tag = "payments" })
-            Page.SETTINGS -> {
-                root.addView(setup().apply { tag = "setup" })
-                root.addView(ui.space(12))
-                root.addView(themeSelector().apply { tag = "app-theme" })
-                root.addView(ui.space(10))
-                root.addView(protection().apply { tag = "protection" })
-                root.addView(ui.space(10))
-                root.addView(ui.card(14).apply {
-                    addView(privacy().apply { tag = "privacy" })
-                    addView(ui.hairline())
-                    addView(diagnostics().apply { tag = "diagnostics" })
-                })
-                root.addView(ui.space(10))
-                root.addView(about().apply { tag = "about" })
-            }
+            Page.BLOCKLIST -> root.addView(BlocklistScreen.build(this))
+            Page.SETTINGS -> root.addView(SettingsScreen.build(this, paused))
         }
 
         val animateReveal = rendered && Motion.enabled(this)
@@ -380,96 +367,95 @@ class MainActivity : ThemedActivity() {
     private fun status(paused: Boolean): View {
         val active = serviceEnabled() && DetachService.isRunning && !paused
         val connecting = serviceEnabled() && !DetachService.isRunning && !paused
-        val color = if (active) ui.accent else ui.caution
+        val fill = if (active) ui.surface else ui.sunshine
+        val iconTint = if (active) ui.accent else ui.caution
         val title = when {
             paused -> "Protection is paused"
-            active -> "Protection is on"
+            active -> "Feeds unblocked temporarily"
             connecting && needsRecovery() -> "Accessibility disconnected"
             connecting -> "Waiting for Android"
             else -> "Protection is off"
         }
         val detail = when {
-            paused && serviceEnabled() -> "Resume requested. Waiting for Android to reconnect; protection is not confirmed yet."
-            paused && Pause.isExpired(this) -> "The pause timer is due. If automatic resume is unavailable or delayed, use Resume protection."
-            paused && Pause.canSelfEnable(this) -> "Automatic resume after ${Pause.untilText(this)}. You can resume sooner below."
-            paused -> "Reminder at ${Pause.untilText(this)}. Automatic resume needs the optional USB setup in Payments."
-            active && Breather.remainingMs(this) > 0 -> "Your breather is on. Instagram and YouTube are unblocked until it ends."
+            paused && serviceEnabled() -> "Resume requested. Waiting for Android to reconnect."
+            paused && Pause.isExpired(this) -> "Payment pause timer ended. Tap below to turn filtering back on."
+            paused && Pause.canSelfEnable(this) -> "Resumes automatically after ${Pause.untilText(this)}, or resume now."
+            paused -> "Reminder set for ${Pause.untilText(this)}. Tap below to turn Detach back on."
+            active && Breather.remainingMs(this) > 0 -> "Instagram and YouTube feed filters are paused until your pass ends. Whole-app blocks stay locked."
             active -> null
-            connecting && needsRecovery() -> "The switch is on, but protection is inactive. Review background settings and reconnect."
-            connecting -> "Accessibility is enabled, but the service hasn’t connected yet. Protection is not confirmed."
-            else -> "One Android permission to get started."
+            connecting && needsRecovery() -> "The Android switch is on, but background protection stopped. Review battery settings."
+            connecting -> "Accessibility is enabled and Android is starting the service."
+            else -> "Turn on Accessibility in Settings to start filtering feeds and blocking apps."
         }
-        return ui.card(12).apply {
+        return ui.card(16, fill = fill, outline = ui.cardBorder).apply {
             addView(LinearLayout(this@MainActivity).apply {
                 gravity = Gravity.TOP
-                addView(ui.badge(if (paused) R.drawable.ic_pause else R.drawable.ic_shield, 32, color))
+                addView(ui.icon(if (paused) R.drawable.ic_pause else R.drawable.ic_shield, 20, iconTint).apply {
+                    (layoutParams as? LinearLayout.LayoutParams)?.topMargin = ui.dp(2)
+                })
                 addView(column().apply {
-                    setPaddingRelative(ui.dp(10), ui.dp(3), 0, 0)
-                    addView(ui.text(title, 15f, strong = true).apply { isAccessibilityHeading = true })
-                    if (detail != null) addView(ui.note(detail))
+                    setPaddingRelative(ui.dp(12), 0, 0, 0)
+                    addView(ui.text(title, 15.5f, strong = true).apply { isAccessibilityHeading = true })
+                    if (detail != null) {
+                        addView(ui.space(4))
+                        addView(ui.note(detail))
+                    }
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
-            addView(column().apply {
-                if (connecting) addView(ui.quiet("Review setup") { navigate(Page.SETTINGS) })
-                if (!active && !connecting && !paused) addView(ui.quiet("Set up protection") {
-                    navigate(Page.SETTINGS)
+            if (connecting || (!active && !paused) || paused) {
+                addView(ui.space(12))
+            }
+            if (connecting && page != Page.SETTINGS) {
+                addView(ui.secondary("Review setup") { navigateTo(Page.SETTINGS) })
+            } else if (!active && !connecting && !paused && page != Page.SETTINGS) {
+                addView(ui.primary("Set up protection") { navigateTo(Page.SETTINGS) })
+            }
+            if (paused) {
+                addView(ui.primary("Resume protection") {
+                    if (Pause.resume(this@MainActivity)) {
+                        toast("Resume requested. Waiting for Android.")
+                        render()
+                    } else {
+                        Toast.makeText(this@MainActivity, "Turn Use Detach back on in Accessibility settings.", Toast.LENGTH_LONG).show()
+                        open(Intent(SysSettings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }
                 })
-                if (paused) {
-                    addView(ui.space(14))
-                    addView(ui.primary("Resume protection") {
-                        if (Pause.resume(this@MainActivity)) {
-                            toast("Resume requested. Waiting for Android.")
-                            render()
-                        } else {
-                            Toast.makeText(this@MainActivity, "Turn Use Detach on within 3 minutes. If you take longer, return to Detach and tap Resume again.", Toast.LENGTH_LONG).show()
-                            open(Intent(SysSettings.ACTION_ACCESSIBILITY_SETTINGS))
-                        }
-                    })
-                    addView(ui.note(if (Pause.canSelfEnable(this@MainActivity)) "The timer can also resume protection. Optional app detection is configured under Payments."
-                        else "Opens Accessibility. Turn Use Detach on within 3 minutes of tapping Resume. If you take longer, return here and tap Resume again.").apply { setPadding(0, ui.dp(8), 0, 0) })
-                }
-            })
+                addView(ui.space(8))
+                addView(ui.note(if (Pause.canSelfEnable(this@MainActivity)) "Resumes automatically after timer unless you switch back sooner."
+                    else "Opens Android Accessibility settings so you can switch Use Detach back on."))
+            }
         }
     }
 
-    private fun themeSelector() = ui.card().apply {
-        addView(ui.text("App theme", 18f, strong = true).apply { isAccessibilityHeading = true })
-        addView(ui.space(10))
-        addView(LinearLayout(this@MainActivity).apply {
-            val stacked = resources.configuration.run { screenWidthDp < 340 || fontScale > 1.2f }
-            orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            val current = appTheme
-            AppTheme.entries.forEachIndexed { index, theme ->
-                val select = {
-                    if (theme != current) {
-                        selectTheme(theme)
-                        // Switching between System and the same current color may not recreate the activity.
-                        if (Build.VERSION.SDK_INT >= 31) render()
-                    }
-                }
-                val button = if (theme == current) ui.primary(theme.label, select) else ui.secondary(theme.label, select)
-                button.isSelected = theme == current
-                button.setPadding(ui.dp(3), ui.dp(6), ui.dp(7), ui.dp(10))
-                val params = if (stacked) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                    else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                if (index > 0) {
-                    if (stacked) params.topMargin = ui.dp(6) else params.marginStart = ui.dp(6)
-                }
-                addView(button, params)
+    internal fun themeSelectorCard() = ui.card(16).apply {
+        addView(ui.text("Appearance", 16f, strong = true).apply { isAccessibilityHeading = true })
+        addView(ui.space(4))
+        addView(ui.note("Light, dark, or match device"))
+        addView(ui.space(12))
+        val stacked = resources.configuration.run { screenWidthDp < 340 || fontScale > 1.2f }
+        val current = appTheme
+        addView(ui.segmented(
+            AppTheme.entries.map { it.label to (it == current) },
+            stacked = stacked,
+        ) { index ->
+            val theme = AppTheme.entries[index]
+            if (theme != current) {
+                selectTheme(theme)
+                if (Build.VERSION.SDK_INT >= 31) render()
             }
         })
     }
 
-    private fun setup(firstRun: Boolean = false) = ui.card().apply {
+    internal fun setupDetailsCard(firstRun: Boolean = false) = ui.card(16).apply {
+        addView(setupDetailsContent(firstRun))
+    }
+
+    internal fun setupDetailsContent(firstRun: Boolean = false): View = column().apply {
         val enabled = serviceEnabled()
         val paused = Pause.isPending(this@MainActivity)
         val connected = enabled && DetachService.isRunning && !paused
         val xiaomi = DetachService.isXiaomi
-        if (firstRun) {
-            addView(cardHeading(R.drawable.ic_mark, "Welcome to Detach",
-                "Keep messages and regular videos. Hide Instagram’s feed, Reels and YouTube Shorts."))
-            addView(ui.space(14))
-        }
+
         val state = when {
             paused -> "Protection is paused"
             connected -> "Protection is on"
@@ -477,32 +463,60 @@ class MainActivity : ThemedActivity() {
             enabled -> "Waiting for Android"
             else -> "Set up protection"
         }
-        addView(ui.text(state, 19f, strong = true).apply { isAccessibilityHeading = true })
+        addView(LinearLayout(this@MainActivity).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(ui.text(state, 16f, strong = true).apply { isAccessibilityHeading = true },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(ui.meta(when {
+                connected -> "Active"
+                paused -> "Paused"
+                else -> "Action needed"
+            }).apply {
+                setTextColor(if (connected) ui.accent else ui.caution)
+            })
+        })
         if (paused) {
-            addView(ui.note("Use Resume protection in Sessions before turning Accessibility back on."))
+            addView(ui.space(8))
+            addView(ui.note("Use Resume protection on Home before turning Accessibility back on."))
             return@apply
         }
-        fun step(title: String, detail: String) {
+        fun step(title: String, statusLabel: String, ready: Boolean, detail: String) {
             addView(ui.space(12))
             addView(ui.hairline())
             addView(ui.space(12))
-            addView(ui.text(title, 16f, strong = true))
+            addView(LinearLayout(this@MainActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(ui.text(title, 15f, strong = true),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(ui.meta(statusLabel).apply {
+                    setTextColor(if (ready) ui.accent else ui.caution)
+                })
+            })
             addView(ui.space(4))
             addView(ui.note(detail))
             addView(ui.space(8))
         }
-        step("1 · Accessibility", when {
-            connected -> "Connected. Open Limits to customize social filters or Sessions to block apps for a set time."
-            needsRecovery() -> "Android shows the switch on, but Detach is disconnected. Review step 2, then switch Use Detach off and on. Return here to verify the connection."
-            enabled -> "Waiting for the service to connect. Protection starts when you see “Protection is on”."
-            else -> "Required for blocking. Detach reads supported social screens and its own Settings pages to hide distractions and protect its controls. Processing stays on this phone.\n\nOpen Accessibility → Downloaded apps or Installed services → Detach. Turn on Use Detach, allow access, then return here."
-        })
+        step(
+            "1. Accessibility",
+            when {
+                connected -> "Connected"
+                enabled -> "Connecting"
+                else -> "Required"
+            },
+            connected,
+            when {
+                connected -> "Connected. Open Blocklist to customize filters or Home to start Focus."
+                needsRecovery() -> "Android shows the switch on, but protection is inactive. Review step 2, then toggle Use Detach off and on."
+                enabled -> "Waiting for Android to connect the service."
+                else -> "Open Accessibility → Downloaded apps (or Installed services) → Detach → Use Detach.\n\nDetach inspects only supported social feeds and its own protection screens on-device."
+            },
+        )
         if (!FocusSession.active(this@MainActivity) && (!firstRun || !connected)) {
             addView(ui.primary("Open Accessibility") { open(Intent(SysSettings.ACTION_ACCESSIBILITY_SETTINGS)) })
         }
         if (!enabled && Build.VERSION.SDK_INT >= 33) {
             addView(disclosure("restricted", "Android says Restricted setting?") {
-                addView(ui.note("If you trust this installation, open App info → ⋮ → Allow restricted settings. Then return to Accessibility."))
+                addView(ui.note("Open App info → ⋮ (top right) → Allow restricted settings, then return to Accessibility."))
                 addView(ui.space(8))
                 addView(ui.secondary("Open App info") { open(appInfo()) })
             })
@@ -510,60 +524,74 @@ class MainActivity : ThemedActivity() {
 
         val exempt = getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
         val restricted = getSystemService(android.app.ActivityManager::class.java).isBackgroundRestricted
-        step("2 · Background activity", when {
-            xiaomi -> "On Redmi, Xiaomi or POCO, open App info → Battery saver → No restrictions. Then enable Autostart for Detach under Settings → Apps → Permissions. MIUI may call it Background autostart."
-            restricted -> "Android restricts Detach in the background. Open App info → Battery and allow background activity."
-            exempt -> "Android battery optimization is already off for Detach."
-            else -> "If protection stops when you leave Detach, choose Detach → Don’t optimize in battery settings, or App info → Battery → Unrestricted. This may use more battery."
-        })
-        if (xiaomi || restricted || !exempt) {
-            addView(ui.secondary("Battery settings") {
-                if (xiaomi) openOrFallback(Intent().setClassName("com.miui.powerkeeper",
-                    "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")
-                    .putExtra("package_name", packageName).putExtra("package_label", getString(R.string.app_name)), appInfo())
-                else if (restricted) open(appInfo())
-                else openOrFallback(Intent(SysSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), appInfo())
-            })
-            if (xiaomi) {
-                addView(ui.space(6))
-                addView(ui.secondary("Autostart settings") {
-                    openOrFallback(Intent().setClassName("com.miui.securitycenter",
-                        "com.miui.permcenter.autostart.AutoStartManagementActivity"), Intent(SysSettings.ACTION_SETTINGS))
-                })
+        val bgReady = exempt && !restricted && !xiaomi
+        step(
+            "2. Background activity",
+            if (exempt && !restricted) "Ready" else "Recommended",
+            exempt && !restricted,
+            when {
+                xiaomi -> "On Redmi, Xiaomi or POCO, set Battery saver → No restrictions and turn on Autostart under Settings → Apps → Permissions."
+                restricted -> "Android restricts Detach in the background. Open App info → Battery and allow background activity."
+                exempt -> "Battery optimization is disabled for reliable background protection."
+                else -> "Turn off battery optimization so Android doesn’t stop protection when you switch apps."
+            },
+        )
+        if (xiaomi || restricted || !exempt || !bgReady) {
+            if (xiaomi || restricted || !exempt) {
+                addView(ui.secondary("Battery settings") { openBatterySettings(xiaomi, restricted) })
             }
-            if (connected) addView(ui.note("If Detach’s protection panel appears over App info, use its unlock option to continue."))
+            if (xiaomi) {
+                addView(ui.space(8))
+                addView(ui.secondary("Autostart settings") { openAutostartSettings() })
+            }
+            if (connected && !firstRun) {
+                addView(ui.space(8))
+                addView(ui.note("If Detach’s protection lock appears over App info, use its unlock option to continue."))
+            }
         }
         val notifications = getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled() &&
             !needsNotificationPermission()
-        step("3 · Notifications · optional", if (notifications) "Allowed for Focus timers, payment reminders and protection alerts."
-            else "See your Focus timer, payment reminders and protection alerts. Blocking also works without notifications.")
-        if (!notifications) {
-            val ask = needsNotificationPermission() && (!setupPrefs.getBoolean("notifications_asked", false) ||
-                shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS))
-            addView(ui.secondary(if (ask) "Allow notifications" else "Notification settings") {
-                if (ask && Build.VERSION.SDK_INT >= 33) {
-                    setupPrefs.edit().putBoolean("notifications_asked", true).apply()
-                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
-                } else openOrFallback(Intent(SysSettings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(SysSettings.EXTRA_APP_PACKAGE, packageName), appInfo())
-            })
-        }
-        if (firstRun) {
-            addView(ui.space(12))
-            addView(ui.note("To pause for a banking app, use Payments. Usage Access and USB setup are optional and only needed for extra resume options."))
-            addView(ui.space(8))
-            val finish = {
-                setupPrefs.edit().putBoolean("finished", true).apply()
-                scroll.scrollTo(0, 0)
-                render()
-            }
-            addView(if (connected) ui.primary("Finish setup", finish) else ui.quiet("Set up later", finish))
-        }
+        step(
+            "3. Notifications",
+            if (notifications) "Allowed" else "Optional",
+            notifications,
+            if (notifications) "Enabled for Focus timers, payment reminders, and health alerts."
+            else "Shows active Focus timers, payment reminders, and protection status.",
+        )
+        if (!notifications) addNotificationPermissionButton(this, grantGrace = false)
     }
 
-    private fun appInfo() = Intent(SysSettings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))
+    internal fun addNotificationPermissionButton(container: LinearLayout, grantGrace: Boolean) {
+        val ask = needsNotificationPermission() && (!setupPrefs.getBoolean("notifications_asked", false) ||
+            shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS))
+        container.addView(ui.secondary(if (ask) "Allow notifications" else "Notification settings") {
+            if (ask && Build.VERSION.SDK_INT >= 33) {
+                setupPrefs.edit().putBoolean("notifications_asked", true).apply()
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+            } else {
+                if (grantGrace) OnboardingGrace.grant(this)
+                openOrFallback(Intent(SysSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(SysSettings.EXTRA_APP_PACKAGE, packageName), appInfo())
+            }
+        })
+    }
 
-    private fun openOrFallback(intent: Intent, fallback: Intent) {
+    internal fun openBatterySettings(xiaomi: Boolean, restricted: Boolean) {
+        if (xiaomi) openOrFallback(Intent().setClassName("com.miui.powerkeeper",
+            "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")
+            .putExtra("package_name", packageName).putExtra("package_label", getString(R.string.app_name)), appInfo())
+        else if (restricted) open(appInfo())
+        else openOrFallback(Intent(SysSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), appInfo())
+    }
+
+    internal fun openAutostartSettings() {
+        openOrFallback(Intent().setClassName("com.miui.securitycenter",
+            "com.miui.permcenter.autostart.AutoStartManagementActivity"), Intent(SysSettings.ACTION_SETTINGS))
+    }
+
+    internal fun appInfo() = Intent(SysSettings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))
+
+    internal fun openOrFallback(intent: Intent, fallback: Intent) {
         try {
             startActivity(intent)
         } catch (_: android.content.ActivityNotFoundException) {
@@ -573,133 +601,17 @@ class MainActivity : ThemedActivity() {
         }
     }
 
-    private fun focus() = ui.hero(column().apply {
-            val remaining = FocusSession.remainingMs(this@MainActivity)
-            setPadding(ui.dp(18), ui.dp(17), ui.dp(18), ui.dp(18))
-            addView(LinearLayout(this@MainActivity).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(ui.badge(R.drawable.ic_sessions, 42, ui.fg, ui.yellow))
-                addView(ui.display("Focus mode", 28f).apply {
-                    isAccessibilityHeading = true
-                    setPaddingRelative(ui.dp(12), 0, 0, 0)
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            })
-            addView(ui.space(8))
-            addView(ui.note(if (remaining > 0L) "Focus · ${FocusSession.remainingLabel(remaining)}. Add apps whenever you need; selected apps stay blocked until the timer ends."
-                else "Block selected apps until the timer ends. You can add more apps during Focus."))
-            addView(ui.space(12))
-            addView(focusAppsRow())
-            if (Targets.INSTAGRAM in settings.focusBlockedPackages && Targets.INSTAGRAM !in settings.permanentlyBlockedPackages) {
-                val mode = if (settings.instagramChatOnly) "Chat only" else "Complete block"
-                if (Targets.INSTAGRAM in settings.blockedPackages || Targets.INSTAGRAM in settings.timedBlocks)
-                    addView(ui.note("A separate Instagram block takes priority over chat access."))
-                if (remaining > 0) addView(ui.note("Instagram · $mode"))
-                else addView(ui.secondary("Instagram · $mode · Edit") {
-                    PaymentAppPicker.instagramMode(this@MainActivity) { settings.instagramChatOnly = it; render() }
-                })
-            }
-            if (remaining <= 0L) {
-                addView(ui.space(10))
-                addView(ui.primary("Set Focus duration") {
-                    if (settings.focusBlockedPackages.isEmpty()) {
-                        toast("Choose at least one app to block first.")
-                        FocusAppPicker.show(this@MainActivity, ::refreshFocusApps)
-                    } else chooseFocusDuration()
-                })
-            }
-            addView(ui.quiet("Add Focus widget") { addHomeWidget(FocusWidgetProvider::class.java, "Focus timer") })
-    })
-
-    private fun focusAppsRow(): View {
-        val selected = settings.focusBlockedPackages
-        val apps = (selected - settings.permanentlyBlockedPackages).map(::applicationLabel).sortedWith(String.CASE_INSENSITIVE_ORDER)
-        val preview = apps.take(3).joinToString(", ")
-        val summary = when {
-            selected.isEmpty() -> "No apps selected"
-            apps.isEmpty() -> "${selected.size} selected"
-            selected.size <= 3 -> preview
-            else -> "$preview +${selected.size - minOf(3, apps.size)} more"
-        }
-        val active = FocusSession.active(this)
-        return LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            background = ui.ripple(ui.fieldSurface, ui.line)
-            setPaddingRelative(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8))
-            minimumHeight = ui.dp(56)
-            isFocusable = true
-            contentDescription = "${if (active) "Add apps to Focus" else "Choose apps to block during Focus"}. ${selected.size} selected."
-            addView(ui.badge(R.drawable.ic_apps, 32))
-            addView(column().apply {
-                setPaddingRelative(ui.dp(9), 0, ui.dp(6), 0)
-                addView(ui.text(if (active) "Add apps to Focus" else "Choose apps to block", 14f, strong = true))
-                addView(ui.note(summary).apply {
-                    maxLines = 2
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(ui.icon(R.drawable.ic_chevron, 20, ui.accent).apply { rotation = -90f })
-            setOnClickListener { FocusAppPicker.show(this@MainActivity, ::refreshFocusApps) }
-        }
-    }
-
-    private fun refreshFocusApps() {
+    internal fun refreshFocusApps() {
         DetachService.refreshSettings()
         render()
     }
 
-    private fun chooseFocusDuration() = FocusDurationPicker.show(this) { seconds ->
+    internal fun chooseFocusDuration() = FocusDurationPicker.show(this) { seconds ->
         FocusEntry.start(this, seconds)
         render()
     }
 
-    private fun instagram() = ui.card(14).apply {
-        val options = column()
-        addView(appRow(R.drawable.ic_instagram_glyph, "Instagram", settings.igEnabled,
-            { if (it) "Your selected limits are on" else "No limits applied" }) {
-            settings.igEnabled = it
-            setEnabledLook(options, it)
-            DetachService.refreshSettings()
-        })
-        options.addView(optionRow("Hide home feed", "Stories can stay available", settings.igFeed) { settings.igFeed = it })
-        options.addView(optionRow("Block Reels tab", "Shared reels are controlled separately below", settings.igReelsTab) { settings.igReelsTab = it })
-        options.addView(optionRow("Hide Explore & reels in search", "Account search stays available", settings.igExplore) { settings.igExplore = it })
-        options.addView(optionRow("Hide others’ profile posts", "Their name, bio and buttons stay visible", settings.igOtherProfiles) { settings.igOtherProfiles = it })
-        options.addView(ui.hairline())
-        options.addView(optionRow("Allow Stories", "Off leaves Stories immediately", settings.igStories) { settings.igStories = it })
-        options.addView(optionRow("Allow DMs", "Inbox and chat threads", settings.igMessages) { settings.igMessages = it })
-        options.addView(optionRow("Allow reels sent in DMs", "One shared reel; no swiping to the next", settings.igSharedReels) { settings.igSharedReels = it })
-        setEnabledLook(options, settings.igEnabled, animate = false)
-        addView(disclosure("instagram-options", "Customize Instagram") { addView(options) })
-    }
-
-    private fun youtube() = ui.card(14).apply {
-        addView(appRow(R.drawable.ic_youtube_glyph, "YouTube", settings.ytShorts,
-            { if (it) "Shorts blocked. Videos stay available." else "No limits applied" }) {
-            settings.ytShorts = it
-            DetachService.refreshSettings()
-        })
-    }
-
-    private fun timedApps() = ui.card().apply {
-        addView(cardHeading(R.drawable.ic_sessions, "Timed blocks", "Block apps independently of Focus while protection is on."))
-        val hidden = settings.permanentlyBlockedPackages
-        settings.timedBlocks.entries.sortedBy { it.value }.filterNot { it.key in hidden }.forEach { (pkg, end) ->
-            addView(ui.note("${applicationLabel(pkg)} · until ${java.text.DateFormat.getDateTimeInstance(
-                java.text.DateFormat.MEDIUM, java.text.DateFormat.MEDIUM).format(java.util.Date(end))}"))
-        }
-        addView(ui.space(12))
-        addView(ui.secondary("Set a timed block") {
-            requirePassword {
-                PaymentAppPicker.showTimed(this@MainActivity) { packages ->
-                    chooseBlockEnd { end ->
-                        if (settings.blockUntil(packages, end)) refreshBlocks() else toast("Choose a future time.")
-                    }
-                }
-            }
-        })
-    }
-
-    private fun chooseBlockEnd(save: (Long) -> Unit) {
+    internal fun chooseBlockEnd(save: (Long) -> Unit) {
         AlertDialog.Builder(this).setTitle("Block apps until…")
             .setItems(arrayOf("For a duration", "On a date and time")) { _, choice ->
                 if (choice == 0) FocusDurationPicker.show(this, individual = true) { save(System.currentTimeMillis() + it * 1000L) }
@@ -719,40 +631,15 @@ class MainActivity : ThemedActivity() {
             }.setNegativeButton("Cancel", null).show().also { ui.style(it) }
     }
 
-    private fun blockedApps(permanent: Boolean = false) = ui.card().apply {
-        val saved = settings.permanentlyBlockedPackages
-        val packages = if (permanent) saved else settings.blockedPackages - saved
-        val names = if (permanent) emptyList() else packages.map(::applicationLabel).sortedWith(String.CASE_INSENSITIVE_ORDER)
-        val title = if (permanent) "Permanent Block" else "Blocked apps"
-        val description = if (permanent) "Once confirmed, apps can’t be unselected in Detach."
-            else "Whole-app blocks apply while protection is on."
-        addView(cardHeading(R.drawable.ic_lock, title, description))
-        addView(ui.space(12))
-        if (packages.isNotEmpty()) {
-            addView(ui.note(if (permanent) "${packages.size} ${if (packages.size == 1) "app" else "apps"} permanently blocked" else names.joinToString(", ")).apply {
-                setPaddingRelative(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8))
-                background = ui.shape(ui.fieldSurface, radius = 12)
-            })
-            addView(ui.space(10))
-        }
-        addView(ui.secondary(if (permanent) "Add permanent blocks" else "Choose apps to block") {
-            requirePassword {
-                if (permanent) PaymentAppPicker.showPermanentBlocks(this@MainActivity, ::reviewPermanentBlocks)
-                else PaymentAppPicker.showBlockedApps(this@MainActivity, ::refreshBlocks)
-            }
-        })
-    }
+    internal fun applicationLabel(packageName: String): String =
+        BlockPolicy.applicationLabel(packageManager, packageName)
 
-    private fun applicationLabel(packageName: String): String = runCatching {
-        packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
-    }.getOrDefault(packageName)
-
-    private fun refreshBlocks() {
+    internal fun refreshBlocks() {
         DetachService.refreshSettings()
         render()
     }
 
-    private fun reviewPermanentBlocks(packages: Set<String>) {
+    internal fun reviewPermanentBlocks(packages: Set<String>) {
         val visit = authorizationVisit
         if (!visitActive || packages.isEmpty()) return
         val dialog = PermanentBlockConfirmation.create(this, packages.sorted().map { pkg ->
@@ -772,97 +659,7 @@ class MainActivity : ThemedActivity() {
         dialog.show()
     }
 
-    private fun payments(paused: Boolean) = column().apply {
-        if (paused) addView(ui.space(12))
-        addView(ui.hero(column().apply {
-            setPadding(ui.dp(17), ui.dp(16), ui.dp(17), ui.dp(17))
-            addView(cardHeading(R.drawable.ic_payments, "Payment pause",
-                "Temporarily switches off Detach’s Accessibility service so you can use payment apps."))
-            if (!paused && DetachService.isRunning) {
-                addView(ui.space(12))
-                addView(ui.primary("Pause protection for payment") {
-                    Auth.confirm(this@MainActivity, "Pause for payments") {
-                        toast(if (DetachService.pauseForPayments()) "Protection paused. Your payment timer is set."
-                            else "Could not pause protection. Check Accessibility or try again.")
-                        render()
-                    }
-                })
-            }
-        }))
-        addView(ui.space(10))
-        addView(ui.card().apply {
-            addView(cardHeading(R.drawable.ic_apps, "Home screen widget", "Open a payment app from your home screen. Detach pauses protection first."))
-            addView(ui.space(10))
-            addView(ui.secondary("Add payment widget") { addHomeWidget(PaymentWidgetProvider::class.java, "Payment apps") })
-        })
-        addView(ui.space(10))
-        val preferences = disclosure("payment-options", "Payment preferences") {
-            addView(optionRow("Auto-pause for payment apps", "Checks selected package names, never screen content", settings.autoPausePayments) {
-                settings.autoPausePayments = it
-            })
-            addView(ui.note("Opening a selected app bypasses your password and turns all protection off during the pause. Instagram, YouTube and uninstalling Detach are unrestricted until protection resumes. Only selected apps are detected; embedded payments are not.").apply {
-                setPadding(0, 0, 0, ui.dp(12))
-            })
-            addView(ui.secondary("Choose payment & banking apps") { requirePassword { choosePaymentApps() } })
-            addView(ui.note("${settings.paymentPackages.size} apps selected. Four UPI apps are included by default; select any other banks you use.").apply { setPadding(0, ui.dp(8), 0, ui.dp(8)) })
-            addView(reminderRow())
-            addView(optionRow("Resume when Instagram or YouTube opens", "Also resumes for blocked apps during payment pauses", settings.resumeOnSocialForeground) { enabled ->
-                if (enabled) confirmForegroundResume() else {
-                    settings.resumeOnSocialForeground = false
-                    PauseForegroundMonitor.stop(this@MainActivity)
-                    render()
-                }
-            })
-            if (settings.resumeOnSocialForeground && !PauseForegroundMonitor.hasUsageAccess(this@MainActivity)) {
-                addView(ui.note("App detection is unavailable without Usage Access. The payment timer still applies."))
-                addView(ui.quiet("Review Usage Access") { open(PauseForegroundMonitor.usageAccessIntent(this@MainActivity)) })
-            }
-            addView(optionRow("Show protection status", if (DetachService.isXiaomi)
-                "Keep this on to help protection continue when you close Detach from Recents."
-                else "Silent notification with a payment-pause action", settings.pauseNotification) {
-                settings.pauseNotification = it
-                Pause.refreshNotification(this@MainActivity)
-            })
-            if (!Pause.canSelfEnable(this@MainActivity)) addView(disclosure("usb", "Enable automatic Resume over USB") {
-                addView(ui.note("This optional grant lets the timer, your explicit Resume tap, and opt-in app detection re-enable Detach. Without it, Android requires you to turn Detach on in Accessibility settings. Timer-only mode cannot tell whether you are still banking; choose enough time."))
-                addView(ui.note(Pause.GRANT_COMMAND).apply {
-                    typeface = Typeface.MONOSPACE
-                    setTextIsSelectable(true)
-                    setPadding(0, ui.dp(10), 0, ui.dp(10))
-                })
-            })
-        }
-        addView(ui.card(14).apply { addView(preferences) })
-    }
-
-    private fun reminderRow() = LinearLayout(this).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, ui.dp(8), 0, ui.dp(8))
-        addView(ui.text("Payment pause", 14f), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        fun adjust(label: String, delta: Int) = ui.secondary(label) {
-            val next = (settings.pauseMinutes + delta).coerceIn(1, 60)
-            if (next != settings.pauseMinutes) requirePassword {
-                if (next > settings.pauseMinutes && BreatherBudget.restrictionsLocked(this@MainActivity)) {
-                    toast("Payment pause cannot be extended until the daily allowance resets.")
-                } else {
-                    settings.pauseMinutes = next
-                    render()
-                }
-            }
-        }.apply {
-            contentDescription = if (delta < 0) "Decrease payment pause by one minute" else "Increase payment pause by one minute"
-            isEnabled = if (delta < 0) settings.pauseMinutes > 1 else settings.pauseMinutes < 60
-        }
-        addView(adjust("−", -1))
-        addView(ui.text("${settings.pauseMinutes} min", 14f, strong = true).apply {
-            gravity = Gravity.CENTER
-            setPadding(ui.dp(10), 0, ui.dp(10), 0)
-            contentDescription = "Payment pause for ${settings.pauseMinutes} minutes"
-        })
-        addView(adjust("+", 1))
-    }
-
-    private fun choosePaymentApps() {
+    internal fun choosePaymentApps() {
         PaymentAppPicker.show(this) {
             DetachService.refreshSettings()
             PaymentWidgetProvider.updateAll(this)
@@ -871,7 +668,7 @@ class MainActivity : ThemedActivity() {
         }
     }
 
-    private fun confirmForegroundResume() {
+    internal fun confirmForegroundResume() {
         val visit = authorizationVisit
         val ready = Pause.canSelfEnable(this) && PauseForegroundMonitor.hasUsageAccess(this)
         val detail = "While payment protection is paused, a separate local monitor checks foreground app packages about every 2 seconds while your screen is unlocked. It does not read screen content, save app history, or send data anywhere. It stops after resume and does not poll while the screen is off or locked. Android can delay detection or prevent it from starting.\n\nThis needs Usage Access and the optional USB grant. Timer-only mode has no app monitor and cannot know whether you are still banking. Enabling applies to your next payment pause."
@@ -887,7 +684,7 @@ class MainActivity : ThemedActivity() {
                     render()
                 } else {
                     expanded.add("payment-options")
-                    expanded.add("usb")
+                    expanded.add("usb-advanced")
                     render()
                     if (!PauseForegroundMonitor.hasUsageAccess(this)) open(PauseForegroundMonitor.usageAccessIntent(this))
                     else toast("Complete the optional USB grant, then enable app detection.")
@@ -899,104 +696,80 @@ class MainActivity : ThemedActivity() {
         ui.style(dialog)
     }
 
-    private fun protectDialog(dialog: AlertDialog) {
+    internal fun protectDialog(dialog: AlertDialog) {
         protectedDialogs.add(dialog)
         dialog.setOnDismissListener { protectedDialogs.remove(dialog) }
     }
 
-    private fun protection() = ui.card().apply {
-        addView(cardHeading(R.drawable.ic_lock, "Settings protection"))
-        addView(ui.space(10))
-        addView(ui.text(when {
-            !lock.isSet -> "No password set"
-            unlocked -> "Unlocked for this visit"
-            else -> "Your settings are locked"
-        }, 19f, strong = true))
-        addView(ui.note(when {
-            !lock.isSet -> "A password keeps an impulse from changing your limits."
-            unlocked -> "They lock again when you leave this screen."
-            Auth.biometricAvailable(this@MainActivity) -> "Use your fingerprint or password to change app controls."
-            else -> "Use your password to change app controls."
-        }).apply { setPadding(0, ui.dp(8), 0, ui.dp(14)) })
-        if (!lock.isSet) addView(ui.secondary("Set password") { setPasswordDialog() })
-        else addView(LinearLayout(this@MainActivity).apply {
-            addView(ui.secondary("Change password") { setPasswordDialog() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(ui.quiet("Remove") { removePassword() })
-        })
-        addView(disclosure("lock-info", "How protection works") {
-            addView(ui.note("Detach’s Accessibility switch stays protected while the service runs. Use Emergency access to reveal the switch for two minutes. App info and uninstall stay locked after your daily breather allowance runs out until it resets. Otherwise unlocking uses your password or fingerprint, or a 30-second wait if neither is available. Changing or removing a password always requires the current password."))
-        })
+    internal fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+    private fun pageHeading(currentStatus: String, paused: Boolean): View {
+        val statusLabel = when {
+            paused -> "Paused"
+            currentStatus == "active" && Breather.remainingMs(this) > 0L -> "Feeds open"
+            currentStatus == "active" -> "Protected"
+            currentStatus == "connecting" -> "Connecting"
+            else -> "Setup needed"
+        }
+        val dotColor = when {
+            currentStatus == "active" && Breather.remainingMs(this) == 0L -> ui.accent
+            paused || currentStatus == "connecting" || Breather.remainingMs(this) > 0L -> ui.caution
+            else -> ui.coral
+        }
+        val statusView = ui.statusDot(
+            statusLabel,
+            dotColor,
+            if (currentStatus == "active" && Breather.remainingMs(this) == 0L) ui.fg else ui.sub,
+        ).apply {
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Protection status: $statusLabel"
+            setOnClickListener {
+                if (currentStatus != "active") navigateTo(Page.SETTINGS)
+            }
+        }
+
+        return column().apply {
+            setPadding(0, ui.dp(4), 0, 0)
+            if (page == Page.HOME) {
+                addView(LinearLayout(this@MainActivity).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(ui.icon(R.drawable.ic_mark, 20, ui.fg))
+                    addView(ui.display("Detach", 22f).apply {
+                        isAccessibilityHeading = true
+                        setPaddingRelative(ui.dp(8), 0, ui.dp(8), 0)
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(statusView)
+                })
+            } else {
+                addView(LinearLayout(this@MainActivity).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(ui.display(page.label, 28f).apply { isAccessibilityHeading = true },
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(statusView)
+                })
+                addView(ui.space(4))
+                addView(ui.note(page.description))
+            }
+        }
     }
 
-    private fun about() = ui.card().apply {
-        val profile = "https://github.com/vekariyahetlearner"
-        val project = "$profile/detach"
-        fun github(url: String) = open(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-
-        addView(cardHeading(R.drawable.ic_mark, "About Detach", "Version ${BuildConfig.VERSION_NAME} · MIT license"))
-        addView(ui.space(14))
-        addView(ui.hairline())
-        addView(ui.space(12))
-        addView(ui.text("Developed by Het Vekariya", 16f, strong = true).apply { gravity = Gravity.CENTER })
-        addView(ui.quiet("@vekariyahetlearner") { github(profile) }.apply {
-            contentDescription = "Open Het Vekariya’s GitHub profile"
-        })
-        addView(ui.space(4))
-        addView(ui.primary("Star us on GitHub") { github(project) }.apply {
-            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_star, 0, 0, 0)
-            compoundDrawableTintList = ui.colors(ui.fg)
-            compoundDrawablePadding = ui.dp(8)
-        })
-        addView(ui.space(6))
-        addView(ui.quiet("Report an issue") { github("$project/issues/new") })
-    }
-
-    private fun privacy() = disclosure("privacy-info", "Private by design") {
-        addView(ui.note("Detach has no internet permission.\n\nScreen content is read only in Instagram, YouTube and protected Settings pages. Payment monitoring checks package names.\n\nPreferences, a hashed password, pause timing and diagnostic counters stay in private on-device storage. Screen content is not saved."))
-        addView(ui.space(12))
-    }
-
-    private fun diagnostics() = disclosure("diagnostic-info", "Diagnostics") {
-        addView(ui.note(Health(this@MainActivity).report()).apply {
-            typeface = Typeface.MONOSPACE
-            textSize = 12f
-            setTextIsSelectable(true)
-            setPadding(0, 0, 0, ui.dp(12))
-        })
-    }
-
-    private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-    private fun pageHeading() = ui.card(fill = when (page) {
-        Page.SESSIONS -> ui.mint
-        Page.LIMITS -> ui.yellow
-        Page.PAYMENTS -> ui.peach
-        Page.SETTINGS -> ui.sky
-    }).apply {
-        setPaddingRelative(ui.dp(17), ui.dp(15), ui.dp(22), ui.dp(21))
-        addView(LinearLayout(this@MainActivity).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(ui.badge(R.drawable.ic_mark, 28, ui.onAccent, ui.accent))
-            addView(ui.text("Detach", 14f, ui.accent, strong = true).apply {
-                setPaddingRelative(ui.dp(8), 0, 0, 0)
-            })
-        })
-        addView(ui.space(12))
-        addView(ui.display(page.label, 36f).apply { isAccessibilityHeading = true })
-        addView(ui.note(page.description).apply { setPadding(0, ui.dp(5), 0, 0) })
-    }
-
-    private fun cardHeading(icon: Int, title: String, detail: String? = null) = LinearLayout(this).apply {
+    internal fun cardHeading(icon: Int, title: String, detail: String? = null) = LinearLayout(this).apply {
         gravity = if (detail == null) Gravity.CENTER_VERTICAL else Gravity.TOP
-        addView(ui.badge(icon))
+        addView(ui.icon(icon, 20, ui.sub).apply {
+            if (detail != null) (layoutParams as? LinearLayout.LayoutParams)?.topMargin = ui.dp(2)
+        })
         addView(column().apply {
-            setPaddingRelative(ui.dp(12), ui.dp(1), 0, 0)
-            addView(ui.text(title, 18f, strong = true).apply { isAccessibilityHeading = true })
-            if (detail != null) addView(ui.note(detail))
+            setPaddingRelative(ui.dp(12), 0, 0, 0)
+            addView(ui.text(title, 16f, strong = true).apply { isAccessibilityHeading = true })
+            if (detail != null) {
+                addView(ui.space(4))
+                addView(ui.note(detail))
+            }
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 
-    private fun disclosure(key: String, label: String, content: LinearLayout.() -> Unit): View {
+    internal fun disclosure(key: String, label: String, content: LinearLayout.() -> Unit): View {
         val box = column()
         val body = column().apply {
             content()
@@ -1015,15 +788,23 @@ class MainActivity : ThemedActivity() {
         return box
     }
 
-    private fun appRow(icon: Int, title: String, value: Boolean, subtitle: (Boolean) -> String, change: (Boolean) -> Unit): View {
+    internal fun appRow(
+        icon: Int,
+        title: String,
+        value: Boolean,
+        subtitle: (Boolean) -> String,
+        onDetailView: (TextView) -> Unit = {},
+        change: (Boolean) -> Unit,
+    ): View {
         val row = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = ui.dp(54)
+            minimumHeight = ui.dp(52)
         }
-        row.addView(ui.badge(icon))
-        val labels = column().apply { setPaddingRelative(ui.dp(12), 0, ui.dp(6), 0) }
-        labels.addView(ui.text(title, 18f, strong = true))
+        row.addView(ui.icon(icon, 20, ui.sub))
+        val labels = column().apply { setPaddingRelative(ui.dp(12), 0, ui.dp(8), 0) }
+        labels.addView(ui.text(title, 16f, strong = true))
         val detail = ui.note(subtitle(value))
+        onDetailView(detail)
         labels.addView(detail)
         row.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(guardedSwitch(value, "$title protection") {
@@ -1033,57 +814,72 @@ class MainActivity : ThemedActivity() {
         return row
     }
 
-    private fun optionRow(title: String, hint: String, value: Boolean, change: (Boolean) -> Unit) = LinearLayout(this).apply {
+    internal fun optionRow(title: String, hint: String, value: Boolean, change: (Boolean) -> Unit) =
+        guardedOptionRow(title, hint, value, requireAlways = false, blockRelaxWhenStrict = true, change = change)
+
+    internal fun guardedOptionRow(
+        title: String,
+        hint: String,
+        value: Boolean,
+        requireAlways: Boolean,
+        blockRelaxWhenStrict: Boolean,
+        change: (Boolean) -> Unit,
+    ) = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, ui.dp(10), 0, ui.dp(10))
+        setPadding(0, ui.dp(12), 0, ui.dp(12))
         val labels = column().apply {
-            setPadding(0, 0, ui.dp(10), 0)
+            setPadding(0, 0, ui.dp(12), 0)
             addView(ui.text(title, 15f))
-            addView(ui.note(hint).apply { setPadding(0, ui.dp(4), 0, 0) })
+            addView(ui.note(hint).apply { setPadding(0, ui.dp(2), 0, 0) })
         }
         addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        addView(guardedSwitch(value, title) {
+        addView(guardedSwitch(value, title, requireAlways, blockRelaxWhenStrict) {
             change(it)
             DetachService.refreshSettings()
         })
     }
 
-    private fun guardedSwitch(value: Boolean, label: String, change: (Boolean) -> Unit): Switch = ui.toggle(value, label).apply {
+    private fun guardedSwitch(
+        value: Boolean,
+        label: String,
+        requireAlways: Boolean = false,
+        blockRelaxWhenStrict: Boolean = true,
+        change: (Boolean) -> Unit,
+    ): Switch = ui.toggle(value, label).apply {
         setOnCheckedChangeListener { control, wanted ->
             if (silent) return@setOnCheckedChangeListener
             val relaxes = when (label) {
-                "Instagram protection", "YouTube protection", "Hide home feed", "Block Reels tab",
-                "Hide Explore & reels in search", "Hide others’ profile posts" -> !wanted
+                "Instagram protection", "YouTube protection", "Filter Instagram", "Block YouTube Shorts",
+                "Hide home feed", "Block Reels tab", "Hide Explore & reels in search", "Hide others’ profile posts",
+                "Resume when Instagram or YouTube opens", "Require password for rule changes",
+                "Strict midnight lock" -> !wanted
                 "Allow Stories", "Allow DMs", "Allow reels sent in DMs" -> wanted
-                "Resume when Instagram or YouTube opens" -> !wanted
                 "Auto-pause for payment apps" -> wanted
                 else -> false
             }
-            // A short breather can leave allowance unused. Do not let it be used to turn off
-            // the permanent feed/Reels/Explore protection before it expires. DM permissions
-            // remain independently configurable because messaging is an intended use.
             val coreScrollProtection = label in setOf(
-                "Instagram protection", "Hide home feed", "Block Reels tab",
-                "Hide Explore & reels in search", "Hide others’ profile posts"
+                "Instagram protection", "Filter Instagram", "Hide home feed", "Block Reels tab",
+                "Hide Explore & reels in search", "Hide others’ profile posts",
             )
             val lockedForActiveBreather = coreScrollProtection && Breather.remainingMs(this@MainActivity) > 0L
-            val blocked = relaxes && (BreatherBudget.restrictionsLocked(this@MainActivity) || lockedForActiveBreather)
-            if (blocked) {
+            val strictBlocked = blockRelaxWhenStrict && relaxes && BlockPolicy.strictMidnightLockActive(this@MainActivity)
+            if (strictBlocked || (relaxes && lockedForActiveBreather)) {
                 flip(control as Switch, !wanted)
-                toast(if (lockedForActiveBreather) "Core scrolling blocks stay on until the breather ends."
-                    else "Restrictions are locked until the daily allowance resets.")
+                toast(if (lockedForActiveBreather) "Core scrolling blocks stay on until the feed pass ends."
+                    else "Restrictions are locked until midnight.")
                 return@setOnCheckedChangeListener
             }
-            if (!lock.isSet || unlocked) {
+            val needsAuth = lock.isSet && !unlocked && (requireAlways || settings.lockRules)
+            if (!needsAuth) {
                 change(wanted)
             } else {
                 flip(control as Switch, !wanted)
-                requirePassword {
+                requirePassword(ignoreLockRules = requireAlways) {
                     val stillLockedForBreather = coreScrollProtection && Breather.remainingMs(this@MainActivity) > 0L
-                    val stillBlocked = relaxes && (BreatherBudget.restrictionsLocked(this@MainActivity) || stillLockedForBreather)
-                    if (stillBlocked) {
-                        toast(if (stillLockedForBreather) "Core scrolling blocks stay on until the breather ends."
-                            else "Restrictions are locked until the daily allowance resets.")
+                    val stillStrictBlocked = blockRelaxWhenStrict && relaxes && BlockPolicy.strictMidnightLockActive(this@MainActivity)
+                    if (stillStrictBlocked || (relaxes && stillLockedForBreather)) {
+                        toast(if (stillLockedForBreather) "Core scrolling blocks stay on until the feed pass ends."
+                            else "Restrictions are locked until midnight.")
                     } else {
                         flip(control, wanted)
                         change(wanted)
@@ -1099,7 +895,7 @@ class MainActivity : ThemedActivity() {
         silent = false
     }
 
-    private fun setEnabledLook(group: ViewGroup, enabled: Boolean, animate: Boolean = true) {
+    internal fun setEnabledLook(group: ViewGroup, enabled: Boolean, animate: Boolean = true) {
         fun walk(view: View) {
             view.isEnabled = enabled
             if (view is ViewGroup) for (index in 0 until view.childCount) walk(view.getChildAt(index))
@@ -1108,9 +904,9 @@ class MainActivity : ThemedActivity() {
         if (animate) Motion.emphasis(group, enabled) else group.alpha = 1f
     }
 
-    private fun requirePassword(alwaysAsk: Boolean = false, action: () -> Unit) {
+    internal fun requirePassword(alwaysAsk: Boolean = false, ignoreLockRules: Boolean = false, action: () -> Unit) {
         if (!visitActive) return
-        if (!lock.isSet || (unlocked && !alwaysAsk)) {
+        if (!lock.isSet || (!alwaysAsk && !ignoreLockRules && !settings.lockRules) || (unlocked && !alwaysAsk)) {
             action()
             return
         }
@@ -1126,13 +922,13 @@ class MainActivity : ThemedActivity() {
         else Auth.confirm(this, "Unlock Detach's switches", onSuccess = confirmed)
     }
 
-    private fun removePassword() = requirePassword(alwaysAsk = true) {
+    internal fun removePassword() = requirePassword(alwaysAsk = true) {
         lock.clear()
         unlocked = false
         toast("Password removed")
     }
 
-    private fun setPasswordDialog() {
+    internal fun setPasswordDialog() {
         val visit = authorizationVisit
         val changing = lock.isSet
         val current = if (changing) passwordEditText(this, "Current password") else null
@@ -1140,13 +936,17 @@ class MainActivity : ThemedActivity() {
         val second = passwordEditText(this, "Repeat new password")
         val box = column().apply {
             setPadding(ui.dp(24), ui.dp(8), ui.dp(24), 0)
-            current?.let { addView(it) }
+            current?.let {
+                addView(it)
+                addView(ui.space(8))
+            }
             addView(first)
+            addView(ui.space(8))
             addView(second)
         }
         val dialog = AlertDialog.Builder(this)
             .setTitle(if (changing) "Change password" else "Set a password")
-            .setMessage("You'll need it to change controls and unlock protected system settings. If you forget it, reinstalling Detach resets everything.")
+            .setMessage("Required to change rules and unlock protected settings. Reinstalling Detach resets it if forgotten.")
             .setView(box)
             .setPositiveButton("Save", null)
             .setNegativeButton("Cancel", null)
@@ -1196,10 +996,10 @@ class MainActivity : ThemedActivity() {
         render()
     }
 
-    private fun needsNotificationPermission() = Build.VERSION.SDK_INT >= 33 &&
+    internal fun needsNotificationPermission() = Build.VERSION.SDK_INT >= 33 &&
         checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
 
-    private fun addHomeWidget(providerClass: Class<out android.appwidget.AppWidgetProvider>, label: String) {
+    internal fun addHomeWidget(providerClass: Class<out android.appwidget.AppWidgetProvider>, label: String) {
         val manager = AppWidgetManager.getInstance(this)
         val provider = ComponentName(this, providerClass)
         if (manager.isRequestPinAppWidgetSupported && manager.requestPinAppWidget(provider, null, null)) return
@@ -1212,15 +1012,14 @@ class MainActivity : ThemedActivity() {
         dialog.show()
     }
 
-    private fun serviceEnabled(): Boolean {
+    internal fun serviceEnabled(): Boolean {
         val services = SysSettings.Secure.getString(contentResolver, SysSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
         return services.split(':').any { it.startsWith("$packageName/") }
     }
 
-    private fun open(intent: Intent) {
+    internal fun open(intent: Intent) {
         runCatching { startActivity(intent) }.onFailure { toast("Couldn't open that screen on this phone") }
     }
 
-    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-
+    internal fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 }

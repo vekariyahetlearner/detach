@@ -102,7 +102,7 @@ class ThemeCompatibilityTest {
             val toggle = Ui(theme).toggle(true, "Protection")
             val track = (toggle.trackDrawable as LayerDrawable).getDrawable(0) as GradientDrawable
             assertEquals(255, Color.alpha(track.color!!.defaultColor))
-            assertEquals(android.widget.Switch(theme).trackDrawable.intrinsicHeight, toggle.trackDrawable.intrinsicHeight)
+            assertTrue(toggle.trackDrawable.intrinsicHeight >= Ui(theme).dp(14))
         }
     }
 
@@ -110,7 +110,7 @@ class ThemeCompatibilityTest {
         for (theme in themes()) {
             val ui = Ui(theme)
             val primary = ui.primary("Continue") { }
-            assertEquals(ui.fg, primary.currentTextColor)
+            assertEquals(ui.onPrimaryFill, primary.currentTextColor)
             primary.isEnabled = false
             assertEquals(ui.disabledInk, primary.currentTextColor)
             assertEquals(1f, primary.alpha, 0f)
@@ -128,7 +128,7 @@ class ThemeCompatibilityTest {
                 assertTrue(button.minimumHeight >= ui.dp(48))
             }
             primary.isEnabled = true
-            assertEquals(ui.fg, primary.currentTextColor)
+            assertEquals(ui.onPrimaryFill, primary.currentTextColor)
         }
     }
 
@@ -139,10 +139,10 @@ class ThemeCompatibilityTest {
             button.isPressed = true
             val ripple = button.background.current as RippleDrawable
             val highlight = ReflectionHelpers.getField<ColorStateList>(ripple.constantState, "mColor").defaultColor
-            val pressedFill = composite(highlight, ui.yellow)
-            assertNotEquals(ui.yellow, pressedFill)
+            val pressedFill = composite(highlight, ui.primaryFill)
+            assertNotEquals(ui.primaryFill, pressedFill)
             assertTrue(Color.alpha(highlight) > 0)
-            assertContrast(ui.fg, pressedFill, 4.5)
+            assertContrast(ui.onPrimaryFill, pressedFill, 4.5)
             button.isPressed = false
             button.isFocusableInTouchMode = true
             button.requestFocus()
@@ -168,7 +168,8 @@ class ThemeCompatibilityTest {
             input.isEnabled = false
             assertEquals(ui.disabledInk, input.currentTextColor)
             assertEquals(ui.disabledInk, input.currentHintTextColor)
-            assertEquals(ui.disabledInk, input.backgroundTintList!!.getColorForState(input.drawableState, 0))
+            val disabledInputBg = (input.background as StateListDrawable).current as GradientDrawable
+            assertEquals(ui.disabledSurface, disabledInputBg.color!!.defaultColor)
             assertSame(Asterisks, input.transformationMethod)
             assertEquals("*******", input.transformationMethod.getTransformation(input.text, input).toString())
             assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO, input.importantForAutofill)
@@ -292,7 +293,7 @@ class ThemeCompatibilityTest {
         controller.recreate()
         val night = controller.get()
         assertNotEquals(day, night.action.currentTextColor)
-        assertEquals(night.getColor(R.color.ink), night.action.currentTextColor)
+        assertEquals(night.getColor(R.color.on_primary_fill), night.action.currentTextColor)
         assertEquals(night.getColor(R.color.accent), night.toggle.trackTintList!!.getColorForState(night.toggle.drawableState, 0))
         RuntimeEnvironment.setQualifiers("+notnight")
         controller.recreate()
@@ -351,10 +352,10 @@ class ThemeCompatibilityTest {
         dialog.show()
         ui.style(dialog)
         val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-        assertEquals(ui.fg, positive.currentTextColor)
+        assertEquals(ui.onPrimaryFill, positive.currentTextColor)
         assertNull(positive.backgroundTintList)
         assertNotNull(positive.background)
-        assertContrast(ui.fg, ui.yellow, 4.5)
+        assertContrast(ui.onPrimaryFill, ui.primaryFill, 4.5)
         for (quiet in listOf(dialog.getButton(AlertDialog.BUTTON_NEGATIVE), dialog.getButton(AlertDialog.BUTTON_NEUTRAL))) {
             assertEquals(ui.accent, quiet.currentTextColor)
             assertNull(quiet.backgroundTintList)

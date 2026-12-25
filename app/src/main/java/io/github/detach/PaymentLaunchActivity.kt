@@ -51,7 +51,6 @@ class PaymentLaunchActivity : ThemedActivity() {
 
     private fun awaitDisabled(packageName: String) {
         if (!Pause.isServiceEnabled(this)) {
-            // Keep the transition perceptible but do not add a noticeable wait.
             val remaining = (120L - (SystemClock.elapsedRealtime() - startedAt)).coerceAtLeast(0L)
             handler.postDelayed({ launch(packageName) }, remaining)
         } else if (SystemClock.elapsedRealtime() - startedAt < DISABLE_TIMEOUT_MS) {
@@ -93,26 +92,30 @@ class PaymentLaunchActivity : ThemedActivity() {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
         }.getOrDefault("your payment app")
         val ui = Ui(this)
-        val padding = ui.dp(28)
+        val padding = ui.dp(24)
+        val card = ui.card(24).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            progress = ProgressBar(this@PaymentLaunchActivity).apply { isIndeterminate = true }
+            addView(progress, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            title = ui.display("Preparing $label", 22f).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, ui.dp(20), 0, ui.dp(8))
+                isAccessibilityHeading = true
+            }
+            addView(title)
+            message = ui.note("Turning off Detach briefly before opening your payment app.").apply {
+                gravity = Gravity.CENTER
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            }
+            addView(message)
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(padding, padding, padding, padding)
-            setBackgroundColor(getColor(R.color.window))
+            setBackgroundColor(ui.bg)
+            addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
-        progress = ProgressBar(this).apply { isIndeterminate = true }
-        root.addView(progress, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        title = ui.text("Preparing $label", 23f, strong = true).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, padding, 0, ui.dp(8))
-            isAccessibilityHeading = true
-        }
-        root.addView(title)
-        message = ui.text("Turning off Detach before opening your payment app.", 15f, ui.sub).apply {
-            gravity = Gravity.CENTER
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        }
-        root.addView(message)
         setContentView(root)
     }
 

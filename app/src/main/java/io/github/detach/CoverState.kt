@@ -8,6 +8,7 @@ data class CoverFrame(
     val label: String,
     val backToStories: Boolean = false,
     val backToSearch: Boolean = false,
+    val wholeApp: Boolean = false,
 )
 
 class CoverState {
@@ -30,7 +31,7 @@ class CoverState {
             blockedAt = now
             return CoverFrame(
                 pkg, clipped,
-                if (decision.action != null) "Hidden by Detach" else decision.coverLabel,
+                decision.action?.feedbackText() ?: decision.coverLabel,
                 decision.coverBackToTop && decision.action == null,
                 decision.coverBackToSearch && decision.action == null,
             ).also { current = it }

@@ -8,8 +8,8 @@
     <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-645093?style=flat-square"></a>
   </p>
   <p>
-    <strong><a href="https://github.com/vekariyahetlearner/detach/releases/download/v0.7.3/Detach-0.7.3.apk">Download APK · v0.7.3</a></strong>
-    &nbsp; · &nbsp; <a href="https://github.com/vekariyahetlearner/detach/releases/download/v0.7.3/Detach-0.7.3.apk.sha256">SHA-256</a>
+    <strong><a href="https://github.com/vekariyahetlearner/detach/releases/download/v0.8.0/Detach-0.8.0.apk">Download APK · v0.8.0</a></strong>
+    &nbsp; · &nbsp; <a href="https://github.com/vekariyahetlearner/detach/releases/download/v0.8.0/Detach-0.8.0.apk.sha256">SHA-256</a>
     &nbsp; · &nbsp; <a href="docs/INSTALL.md">Installation guide</a>
     &nbsp; · &nbsp; <a href="CHANGELOG.md">Changelog</a>
   </p>
@@ -19,12 +19,12 @@ Detach works with the official Instagram and YouTube apps. Read a message, watch
 
 ## Get started
 
-1. Download **Detach-0.7.3.apk** from [GitHub Releases](https://github.com/vekariyahetlearner/detach/releases/latest) on a device running Android 9 or newer. Choose the APK under **Assets**.
+1. Download **Detach-0.8.0.apk** from [GitHub Releases](https://github.com/vekariyahetlearner/detach/releases/latest) on a device running Android 9 or newer. Choose the APK under **Assets**.
 2. Open the file and tap **Install** or **Update**. Keep the existing app installed when updating from a previous public release signed with the same key.
 3. Follow **Welcome to Detach** and enable **Accessibility → Detach → Use Detach**. Review [what the service can see](docs/PRIVACY.md) before granting access. Notifications are optional.
 4. Return to Detach and check for **Protection is on**. If Android says the service is “not working,” [review background settings and reconnect](docs/INSTALL.md#redmi-xiaomi-and-poco).
-   - On Redmi, Xiaomi and POCO devices, keep **Show protection status** enabled in **Payments** to help protection continue after you dismiss Detach from Recents.
-5. Choose your filters in **Limits** or start a timed block in **Sessions**.
+   - On Redmi, Xiaomi and POCO devices, keep **Show protection status** enabled under **Settings → Payment app compatibility → Payment preferences** to help protection continue after you dismiss Detach from Recents.
+5. Choose your filters in **Blocklist** or start a timed block in **Home**.
 
 > [!IMPORTANT]
 > **App not installed?** Check for another copy of Detach in a work profile, private space or Motorola Vault. A debug build in any profile can prevent the GitHub APK from installing. **Pausing or turning off Play Protect cannot fix a signing conflict.** [Check the cause before uninstalling](docs/INSTALL.md#app-not-installed).
@@ -38,7 +38,7 @@ Detach works with the official Instagram and YouTube apps. Read a message, watch
 | **Focus** | Choose apps, set a timer up to 99 days, 23 hours, 59 minutes and 59 seconds, and track it from the home screen. Add apps during a session. Saved selections stay locked until it ends. |
 | **Instagram during Focus** | Choose **Chat only** for DMs and shared reels without scrolling, or **Complete block** to cover the entire app. Separate app blocks take priority. |
 | **App limits** | Block an app for a duration, until a date and time, or permanently. |
-| **Breather** | Take a short break from social filters without changing your saved rules. |
+| **Unblock feeds briefly** | Temporarily pause Instagram and YouTube feed filters using your daily allowance while keeping whole-app blocks locked. |
 | **Payment pause** | Temporarily stop the service for payment apps that reject Accessibility. All blocking stops during a pause. [Review resume options](docs/automatic-payment-resume.md). |
 
 ## Privacy and recovery

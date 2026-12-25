@@ -8,6 +8,7 @@ object FocusSession {
     private const val PREFS = "focus_session"
     private const val END = "end_wall"
     private const val LAST_DURATION = "last_duration_seconds"
+    private const val TOTAL_DURATION_MS = "total_duration_ms"
     private const val MASCOT = "mascot"
     const val MAX_PICKER_SECONDS = 100 * 86_400L - 1
     private const val DEFAULT_SECONDS = 25 * 60L
@@ -17,14 +18,29 @@ object FocusSession {
     }
 
     fun startSeconds(context: Context, seconds: Long) {
-        val duration = seconds.coerceIn(1L, MAX_PICKER_SECONDS) * 1_000L
+        val clamped = seconds.coerceIn(1L, MAX_PICKER_SECONDS)
+        val duration = clamped * 1_000L
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putLong(END, System.currentTimeMillis() + duration)
+            .putLong(TOTAL_DURATION_MS, duration)
             .putInt(MASCOT, Random.nextInt(FeedCover.focusScenes.size))
-            .putLong(LAST_DURATION, (duration / 1_000L).coerceAtMost(MAX_PICKER_SECONDS)).apply()
+            .putLong(LAST_DURATION, clamped).apply()
     }
 
-    fun end(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(END).apply()
+    fun rememberDurationSeconds(context: Context, seconds: Long) {
+        val clamped = seconds.coerceIn(1L, MAX_PICKER_SECONDS)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(LAST_DURATION, clamped).apply()
+    }
+
+    fun end(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        .remove(END).remove(TOTAL_DURATION_MS).apply()
+
+    fun endWallMs(context: Context): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(END, 0L)
+
+    fun totalDurationMs(context: Context): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(TOTAL_DURATION_MS, 0L)
 
     fun lastDurationSeconds(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         .getLong(LAST_DURATION, DEFAULT_SECONDS).coerceIn(1L, MAX_PICKER_SECONDS)

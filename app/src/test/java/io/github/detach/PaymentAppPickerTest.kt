@@ -282,10 +282,12 @@ class PaymentAppPickerTest {
         assertFalse(dialog.isShowing)
     }
 
-    @Test fun `exhausted allowance prevents removing blocked apps and adding payment apps`() {
+    @Test fun `exhausted allowance prevents removing blocked apps and adding payment apps in strict mode`() {
         install("bank.actual", "Actual Bank")
-        Settings(context).blockedPackages = setOf("bank.actual")
-        Settings(context).paymentPackages = emptySet()
+        val settings = Settings(context)
+        settings.lockStrictness = LockStrictness.STRICT_ACCOUNTABILITY
+        settings.blockedPackages = setOf("bank.actual")
+        settings.paymentPackages = emptySet()
         assertTrue(BreatherBudget.charge(context, 30))
         val activity = activity()
         PaymentAppPicker.showBlockedApps(activity) {}
@@ -298,6 +300,27 @@ class PaymentAppPickerTest {
         click(list(dialog), 0)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         assertTrue(Settings(context).paymentPackages.isEmpty())
+    }
+
+    @Test fun `standard mode keeps blocked and payment pickers editable when daily break allowance is exhausted`() {
+        install("bank.actual", "Actual Bank")
+        val settings = Settings(context)
+        assertEquals(LockStrictness.STANDARD, settings.lockStrictness)
+        settings.blockedPackages = setOf("bank.actual")
+        settings.paymentPackages = emptySet()
+        assertTrue(BreatherBudget.charge(context, 30))
+        val activity = activity()
+        PaymentAppPicker.showBlockedApps(activity) {}
+        val blockedDialog = loadedDialog()
+        click(list(blockedDialog), 0)
+        blockedDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        assertTrue(Settings(context).blockedPackages.isEmpty())
+
+        PaymentAppPicker.show(activity) {}
+        val paymentDialog = loadedDialog()
+        click(list(paymentDialog), 0)
+        paymentDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        assertEquals(setOf("bank.actual"), Settings(context).paymentPackages)
     }
 
     @Test fun `cancel leaves all original selections untouched and does not call onSaved`() {
@@ -474,7 +497,7 @@ class PaymentAppPickerTest {
         val row = row(list(dialog), 0)
         val label = descendants(row).filterIsInstance<TextView>().first { it.text == "Actual Bank" }
         assertEquals(activity.getColor(R.color.ink), label.currentTextColor)
-        assertEquals(activity.getColor(R.color.ink), dialog.getButton(AlertDialog.BUTTON_POSITIVE).currentTextColor)
+        assertEquals(activity.getColor(R.color.on_primary_fill), dialog.getButton(AlertDialog.BUTTON_POSITIVE).currentTextColor)
         assertEquals(activity.getColor(R.color.accent), dialog.getButton(AlertDialog.BUTTON_NEGATIVE).currentTextColor)
         assertNull(descendants(row).filterIsInstance<ImageView>().single().imageTintList)
         dialog.dismiss()

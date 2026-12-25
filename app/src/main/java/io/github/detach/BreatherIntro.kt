@@ -34,9 +34,9 @@ object BreatherIntro {
     fun play(activity: Activity, minutes: Int) {
         if (activity.isFinishing || activity.isDestroyed) return
         val ends = DateFormat.getTimeFormat(activity).format(Date(System.currentTimeMillis() + minutes * 60_000L))
-        val detail = "${minutes} min · ends at $ends"
+        val detail = "${minutes} min · locks back at $ends"
         if (!Motion.enabled(activity)) {
-            Toast.makeText(activity, "Breather on · $detail", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, "Feeds unblocked · $detail", Toast.LENGTH_SHORT).show()
             return
         }
         val decor = activity.window?.decorView as? ViewGroup ?: return
@@ -44,10 +44,10 @@ object BreatherIntro {
         val ui = Ui(activity)
 
         val ring = Ring(activity, ui)
-        val title = ui.text("Breather on", 26f, ui.fg, strong = true).apply {
+        val title = ui.text("Feeds unblocked", 24f, ui.fg, strong = true).apply {
             gravity = Gravity.CENTER
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE
-            contentDescription = "Breather on for $minutes minutes, ends at $ends"
+            contentDescription = "Feeds unblocked for $minutes minutes, locks back at $ends"
         }
         val subtitle = ui.text(detail, 16f, ui.sub).apply {
             gravity = Gravity.CENTER

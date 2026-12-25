@@ -16,7 +16,7 @@
         android:importantForAccessibility="no"
         android:padding="6dp"
         android:src="@drawable/ic_sessions"
-        android:tint="@color/ink" />
+        android:tint="@color/on_primary_fill" />
 
     <LinearLayout
         android:layout_width="0dp"

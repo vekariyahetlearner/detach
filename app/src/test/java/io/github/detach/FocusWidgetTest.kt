@@ -67,10 +67,14 @@ class FocusWidgetTest {
         val widget = FocusWidgetProvider.countdown(context, 12, left).apply(context, null)
         val clock = widget.findViewById<android.widget.Chronometer>(R.id.focus_widget_time)
         assertTrue(clock.isCountDown)
-        assertEquals("01:0%s", clock.format)
-        assertEquals("00:00:%s", FocusWidgetProvider.clockFormat(3599000))
-        assertEquals("00:00:25:00", FocusWidgetProvider.widgetTime(1500))
+        assertEquals("01d 0%s", clock.format)
+        assertEquals("%s", FocusWidgetProvider.clockFormat(3599000))
+        assertEquals("25:00", FocusWidgetProvider.widgetTime(1500))
+        assertEquals("1:02:03", FocusWidgetProvider.widgetTime(3723))
+        assertEquals("01d 01:01:01", FocusWidgetProvider.widgetTime(90061))
         assertTrue(kotlin.math.abs(clock.base - android.os.SystemClock.elapsedRealtime() - left % 86400000) < 1000)
+        val payPause = FocusWidgetProvider.countdown(context, 13, 60_000L, payment = true).apply(context, null)
+        assertEquals("Pay pause", payPause.findViewById<TextView>(R.id.focus_widget_label).text.toString())
         FocusSession.end(context)
         assertFalse(FocusSession.active(context))
     }
@@ -98,7 +102,7 @@ class FocusWidgetTest {
         val wheels = flatten(activity.window.decorView).filterIsInstance<NumberPicker>()
         assertEquals(listOf("Days", "Hours", "Minutes", "Seconds"), wheels.map { it.contentDescription })
         assertEquals(listOf(0, 1, 2, 3), wheels.map { it.value })
-        assertTrue(flatten(activity.window.decorView).filterIsInstance<TextView>().any { it.text == "00:01:02:03" })
+        assertTrue(flatten(activity.window.decorView).filterIsInstance<TextView>().any { it.text == "1:02:03" })
         assertFalse(FocusSession.active(context))
     }
 
@@ -113,6 +117,26 @@ class FocusWidgetTest {
         val quick = Robolectric.buildActivity(FocusWidgetActivity::class.java, quickStart).create().get()
         assertTrue(quick.isFinishing)
         assertFalse(FocusSession.active(context))
+    }
+
+    @Test fun `duration picker hides days and seconds by default and applies quick presets`() {
+        val activity = Robolectric.buildActivity(FocusWidgetActivity::class.java,
+            Intent(context, FocusWidgetActivity::class.java).setAction(FocusWidgetActivity.CHOOSE_DURATION)).setup().get()
+        val root = activity.window.decorView
+        val wheels = flatten(root).filterIsInstance<NumberPicker>()
+        assertEquals(View.GONE, (wheels[0].parent as View).visibility)
+        assertEquals(View.VISIBLE, (wheels[1].parent as View).visibility)
+        assertEquals(View.VISIBLE, (wheels[2].parent as View).visibility)
+        assertEquals(View.GONE, (wheels[3].parent as View).visibility)
+
+        val preset = flatten(root).filterIsInstance<Button>().single { it.text == "1h" }
+        preset.performClick()
+        assertEquals(listOf(0, 1, 0, 0), wheels.map { it.value })
+        assertTrue(flatten(root).filterIsInstance<TextView>().any { it.text == "1:00:00" })
+
+        flatten(root).filterIsInstance<Button>().single { it.text == "Show days & seconds" }.performClick()
+        assertEquals(View.VISIBLE, (wheels[0].parent as View).visibility)
+        assertEquals(View.VISIBLE, (wheels[3].parent as View).visibility)
     }
 
     private fun flatten(view: View): List<View> = listOf(view) + if (view is ViewGroup) {

@@ -46,14 +46,20 @@ class FocusWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        internal fun widgetTime(seconds: Long) = "%02d:%02d:%02d:%02d".format(
-            seconds / 86400, seconds / 3600 % 24, seconds / 60 % 60, seconds % 60)
+        internal fun widgetTime(seconds: Long) = when {
+            seconds >= 86_400L -> "%02dd %02d:%02d:%02d".format(
+                seconds / 86400, seconds / 3600 % 24, seconds / 60 % 60, seconds % 60)
+            seconds >= 3_600L -> "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
+            else -> "%02d:%02d".format(seconds / 60, seconds % 60)
+        }
 
         // Chronometer supplies M:SS (zero-padded minutes) or H:MM:SS. Keep its base
         // within one day and refresh the prefix when the number of hours changes.
         internal fun clockFormat(left: Long): String {
-            val hours = left / 3_600_000L
-            return "%02d:".format(hours / 24) + when (hours % 24) {
+            val days = left / 86_400_000L
+            if (days == 0L) return "%s"
+            val hours = left / 3_600_000L % 24L
+            return "%02dd ".format(days) + when (hours) {
                 0L -> "00:%s"
                 in 1L..9L -> "0%s"
                 else -> "%s"
@@ -65,7 +71,7 @@ class FocusWidgetProvider : AppWidgetProvider() {
                 setChronometerCountDown(R.id.focus_widget_time, true)
                 setChronometer(R.id.focus_widget_time, android.os.SystemClock.elapsedRealtime() + left % 86_400_000L,
                     clockFormat(left), true)
-                setTextViewText(R.id.focus_widget_label, if (payment) "Paused" else "Focus")
+                setTextViewText(R.id.focus_widget_label, if (payment) "Pay pause" else "Focus")
                 setOnClickPendingIntent(R.id.focus_widget_root, PendingIntent.getActivity(
                     context, id, Intent(context, MainActivity::class.java),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))

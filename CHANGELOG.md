@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0
+
+- Complete UI/UX overhaul using a high-contrast neutral design system across light and dark modes, with nested corners, consistent spacing, tabular countdown numerals, and aligned navigation chrome.
+- Reorganized Home around **Focus session** (with a custom circular countdown dial and inline `15m`/`30m`/`1h`/`2h`/`Custom` duration presets), **What’s blocked**, and **Unblock feeds briefly** (replacing ambiguous break labels with plain-English daily allowance, cooldown, and history controls).
+- Clarified **Blocklist** into **Social feed filters** and **App blocker** with explicit Instagram rule directions (`Hide inside Instagram (On = Blocked)` / `Keep open inside Instagram (On = Allowed)`), app icons, and clean status indicators.
+- Grouped **Settings** into **Permissions**, **Security** (`App lock`, `Strict midnight lock`), **Payments & UPI**, **Preferences**, and **Privacy & info**.
+- Locked uninstalling or modifying Detach in system settings while Focus mode is active.
+
 ## 0.7.3
 
 - On Xiaomi, Redmi and POCO devices, Detach uses the existing status or Focus notification to help keep Accessibility connected after you swipe the app away from Recents.

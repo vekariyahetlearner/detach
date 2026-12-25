@@ -16,6 +16,25 @@ sealed class Action(val reason: String) {
         return this !is Click || o is Click && node.id == o.node.id && node.label() == o.node.label() &&
             node.r == o.node.r && node.node.windowId == o.node.node.windowId
     }
+
+    fun feedbackText(): String = when (this) {
+        is ToDms -> if (reason == "Focus chats") "Chat-only Focus · Opened DMs" else "Reels tab blocked · Opened DMs"
+        is Click -> when (reason) {
+            "YouTube Shorts tab" -> "Shorts blocked by Detach"
+            "Instagram Reels tab" -> "Reels tab blocked by Detach"
+            else -> "Blocked by Detach"
+        }
+        is Back -> when (reason) {
+            "YouTube Short" -> "Shorts blocked by Detach"
+            "Instagram Reels tab" -> "Reels tab blocked by Detach"
+            "reel not opened from a chat" -> "Reels outside DMs blocked by Detach"
+            "swiped past a shared reel" -> "End of shared reel · Swiping blocked"
+            "Stories disabled" -> "Stories blocked by Detach"
+            "Messages disabled" -> "DMs blocked by Detach"
+            "Focus chats" -> "Chat-only Focus · Stay in DMs"
+            else -> "Blocked by Detach"
+        }
+    }
 }
 
 /** What a rule set wants: an optional area to cover, and an optional action. */
