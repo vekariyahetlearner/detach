@@ -379,6 +379,13 @@ class UiTest {
         assertTrue(activity.isFinishing)
     }
 
+    @Test fun `unlock closes immediately during active focus`() {
+        FocusSession.start(context, 1)
+        val activity = Robolectric.buildActivity(UnlockActivity::class.java).setup().get()
+        assertTrue(activity.isFinishing)
+        assertFalse(Guard.isGranted())
+    }
+
     @Test fun `password field remains masked and excluded from autofill after styling`() {
         val field = passwordEditText(context, "Password")
         field.setText("secret")

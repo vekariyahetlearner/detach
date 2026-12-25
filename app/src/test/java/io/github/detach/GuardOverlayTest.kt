@@ -131,4 +131,16 @@ class GuardOverlayTest {
         assertTrue(panel.getChildAt(0).height > panel.height)
         assertTrue(descendants(panel).filterIsInstance<Button>().any { it.text == "Wait 30 seconds" })
     }
+
+    @Test fun `focus mode locks the protection panel without an unlock control`() {
+        val bounds = Rect(0, 0, 500, 900)
+        overlay.show(true, true, bounds, focusActive = false)
+        assertTrue(descendants(view()).filterIsInstance<Button>().any { it.text == "Unlock" })
+        overlay.show(true, true, bounds, focusActive = true)
+        val views = descendants(view())
+        val buttons = views.filterIsInstance<Button>()
+        assertFalse(buttons.any { it.text == "Unlock" || it.text == "Enter password" || it.text == "Wait 30 seconds" })
+        assertTrue(buttons.any { it.text == "Go back" })
+        assertTrue(views.filterIsInstance<TextView>().any { it.text == "Detach cannot be uninstalled or modified while Focus is active." })
+    }
 }

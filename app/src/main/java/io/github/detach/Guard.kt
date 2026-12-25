@@ -97,14 +97,25 @@ class GuardOverlay internal constructor(
     private val wm = service.getSystemService(WindowManager::class.java)
     private var view: View? = null
     private var switchShown = false
+    private var strictShown = false
+    private var focusShown = false
 
     val isShowing get() = view != null
 
     /** Covers [win], the Settings/installer window (the whole screen unless split-screen). */
-    fun show(passwordSet: Boolean, biometric: Boolean, win: android.graphics.Rect, strict: Boolean = false, switchPage: Boolean = false) {
+    fun show(
+        passwordSet: Boolean,
+        biometric: Boolean,
+        win: android.graphics.Rect,
+        strict: Boolean = false,
+        switchPage: Boolean = false,
+        focusActive: Boolean = false,
+    ) {
         if (win.width() <= 0 || win.height() < 40) { hide(); return }
-        if (switchShown != switchPage) hide()
+        if (switchShown != switchPage || strictShown != strict || focusShown != focusActive) hide()
         switchShown = switchPage
+        strictShown = strict
+        focusShown = focusActive
         view?.let { v ->
             (v.layoutParams as? WindowManager.LayoutParams)?.let { lp ->
                 if (lp.x != win.left || lp.y != win.top || lp.width != win.width() || lp.height != win.height()) {
@@ -132,7 +143,7 @@ class GuardOverlay internal constructor(
             alpha = 1f
             if (Build.VERSION.SDK_INT >= 30) setFitInsetsTypes(0)
         }
-        val v = build(passwordSet, biometric, strict, switchPage)
+        val v = build(passwordSet, biometric, strict, switchPage, focusActive)
         runCatching { wm.addView(v, lp) }.onSuccess { view = v }
     }
 
@@ -141,7 +152,7 @@ class GuardOverlay internal constructor(
         view = null
     }
 
-    private fun build(passwordSet: Boolean, biometric: Boolean, strict: Boolean, switchPage: Boolean): View {
+    private fun build(passwordSet: Boolean, biometric: Boolean, strict: Boolean, switchPage: Boolean, focusActive: Boolean): View {
         val ui = Ui(service)
         val content = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
@@ -161,6 +172,7 @@ class GuardOverlay internal constructor(
             }
             val message = when {
                 switchPage -> "Keep Detach on to protect your Focus sessions and app blocks."
+                focusActive -> "Detach cannot be uninstalled or modified while Focus is active."
                 strict -> "Detach settings are locked until your daily allowance resets."
                 else -> "Turning Detach off, force-stopping, clearing or uninstalling it needs $confirmation."
             }
@@ -192,7 +204,7 @@ class GuardOverlay internal constructor(
                 })
                 addView(notice)
                 addView(confirm)
-            } else if (!strict) addView(ui.quiet(unlockLabel) { if (view != null) onUnlock() })
+            } else if (!strict && !focusActive) addView(ui.quiet(unlockLabel) { if (view != null) onUnlock() })
         }
         return object : ScrollView(service) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

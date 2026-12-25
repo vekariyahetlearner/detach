@@ -30,6 +30,11 @@ class UnlockActivity : ThemedActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (FocusSession.active(this)) {
+            android.widget.Toast.makeText(this, "Detach settings are locked while Focus is active.", android.widget.Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         val lock = Lock(this)
         biometric = Auth.biometricAvailable(this)
         // The keyboard would sit behind the fingerprint prompt; it comes up with "Use password".
@@ -140,6 +145,11 @@ class UnlockActivity : ThemedActivity() {
     }
 
     private fun granted() {
+        if (FocusSession.active(this)) {
+            android.widget.Toast.makeText(this, "Detach settings are locked while Focus is active.", android.widget.Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         if (BreatherBudget.restrictionsLocked(this)) {
             android.widget.Toast.makeText(this, "Detach settings are locked until the daily allowance resets.", android.widget.Toast.LENGTH_LONG).show()
             finish()

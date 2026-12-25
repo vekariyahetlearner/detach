@@ -163,6 +163,20 @@ class DetachServiceTest {
         assertFalse(value("guardOn") as Boolean)
     }
 
+    @Test fun `Focus prevents uninstalling Detach even with an earlier unlock`() {
+        FocusSession.start(service, 1)
+        Guard.grant()
+        foreground(Screen("com.android.settings").node(text = "Detach").node(text = "Uninstall"))
+        evaluate()
+        assertTrue(value("guardOn") as Boolean)
+        foreground(Screen("com.google.android.packageinstaller").node(text = "Do you want to uninstall Detach?"))
+        evaluate()
+        assertTrue(value("guardOn") as Boolean)
+        DetachService::class.java.getDeclaredMethod("openUnlock").apply { isAccessible = true }.invoke(service)
+        assertTrue(value("guardOn") as Boolean)
+        assertNull(shadowOf(service).nextStartedActivity)
+    }
+
     @Test fun `a saved blocked package is covered when it appears again`() {
         val packageName = "example.reinstall"
         Settings(service).blockedPackages = setOf(packageName)

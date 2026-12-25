@@ -478,7 +478,7 @@ class DetachService : AccessibilityService() {
             val snap = Snap(root, w, h)
             val switchPage = Guard.isDetachAccessibilityPage(snap)
             val locked = if (switchPage) !switchAccess.granted()
-                else Guard.isProtectedScreen(snap) && (BreatherBudget.restrictionsLocked(this) || !Guard.isGranted())
+                else Guard.isProtectedScreen(snap) && (FocusSession.active(this) || BreatherBudget.restrictionsLocked(this) || !Guard.isGranted())
             if (locked) {
                 showGuard(pkg!!, win, switchPage)
             } else hideGuard()
@@ -639,7 +639,7 @@ class DetachService : AccessibilityService() {
                 requestEval(immediate = true)
                 return@post
             }
-            guard.show(pw, bio, window, BreatherBudget.restrictionsLocked(this), switchPage)
+            guard.show(pw, bio, window, BreatherBudget.restrictionsLocked(this), switchPage, FocusSession.active(this))
         }
         if (first && !coverOn) worker.postDelayed(watchdog, WATCHDOG_MS)
         if (first) health.lastAction("protected Detach's settings page")
@@ -659,6 +659,10 @@ class DetachService : AccessibilityService() {
         if (root != null && Guard.isDetachAccessibilityPage(
                 Snap(root, screenSize().first, screenSize().second))) {
             requestEval(immediate = true)
+            return
+        }
+        if (FocusSession.active(this)) {
+            android.widget.Toast.makeText(this, "Detach settings are locked while Focus is active.", android.widget.Toast.LENGTH_LONG).show()
             return
         }
         if (BreatherBudget.restrictionsLocked(this)) {
